@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Diamond</string>
+    <color name="ink">#121116</color>
+    <!-- El mismo fondo que la app: así no hay destello al abrirla. -->
+    <style name="Theme.Galeria" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+    </style>
+</resources>

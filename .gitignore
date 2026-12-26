@@ -1,0 +1,23 @@
+.gradle/
+.kotlin/
+build/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Rutas de este equipo
+local.properties
+
+# Programas ya compilados: van en las publicaciones (Releases), no en el código
+dist/
+*.apk
+*.aab
+
+# libmpv y FFmpeg pesan más de 100 MB: ver "Compilar" en el README
+desktop/appResources/
+
+# Claves de firma
+*.jks
+*.keystore
+keystore.properties
