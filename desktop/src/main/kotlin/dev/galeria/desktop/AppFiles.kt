@@ -16,6 +16,8 @@ import kotlinx.serialization.json.Json
 class AppFiles(val home: File, val pictures: File, val videos: File) {
     val thumbnails = File(home, "miniaturas")
     val trash = File(home, "papelera")
+    /** Dónde se quedó cada video. */
+    val positions = File(home, "posiciones.json")
     /** Las copias editadas van siempre aquí; nunca se sobrescribe un original. */
     val exports = File(pictures, "Diamond")
     private val settingsFile = File(home, "ajustes.json")
@@ -56,4 +58,4 @@ class AppFiles(val home: File, val pictures: File, val videos: File) {
 }
 
 @Serializable
-data class DesktopConfig(val folders: List<String>, val thumbSize: Int = 170, val volume: Int = 100, val showPanel: Boolean = true, val showViewerPanel: Boolean = false)
+data class DesktopConfig(val folders: List<String>, val thumbSize: Int = 170, val volume: Int = 100, val lastVolume: Int = 100, val showPanel: Boolean = true, val showViewerPanel: Boolean = false)

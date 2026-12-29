@@ -1,0 +1,118 @@
+package dev.galeria.desktop
+
+import dev.galeria.core.model.player.AspectMode
+import java.io.File
+import javax.swing.SwingUtilities
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.BeforeClass
+import org.junit.ClassRule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** El estado que el motor da a la pantalla: carga, datos, errores, volumen y dónde empieza. */
+class PlayerControllerTest {
+    companion object {
+        @ClassRule @JvmField val temp = TemporaryFolder()
+        lateinit var video: File
+
+        @BeforeClass @JvmStatic fun sample() = runBlocking {
+            video = File(temp.root, "video ñ.mp4")
+            Ffmpeg.run(listOf("-f", "lavfi", "-i", "testsrc=size=640x360:rate=30:duration=6", "-f", "lavfi", "-i", "sine=440:duration=6", "-g", "30", "-pix_fmt", "yuv420p", video.path))
+        }
+    }
+
+    private fun <T> ui(block: () -> T): T { var r: Result<T>? = null; SwingUtilities.invokeAndWait { r = runCatching(block) }; return r!!.getOrThrow() }
+    private fun PlayerController.until(what: String, ms: Long = 10_000, condition: PlayerController.() -> Boolean) {
+        val limit = System.currentTimeMillis() + ms
+        while (!ui { condition() }) { if (System.currentTimeMillis() > limit) fail("$what: ${ui { state }}"); Thread.sleep(20) }
+    }
+    private fun player(volume: Int = 100, last: Int = 100, block: (PlayerController) -> Unit) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val p = ui { PlayerController(scope, volume, silent = true, lastVolume = last).apply { resize(320, 180) } }
+        try { block(p) } finally { ui { p.close() }; scope.cancel() }
+    }
+
+    @Test fun `da los datos tecnicos del archivo`() = player { p ->
+        ui { p.open(video.path); assertFalse("sin posición real todavía", p.state.ready); assertTrue(p.state.loading) }
+        p.until("datos") { state.ready && !state.loading && state.facts?.fps != null && state.facts?.audioCodec != null }
+        ui { p.state.facts!! }.let {
+            assertEquals(640, it.width); assertEquals(360, it.height); assertEquals("MP4", it.container)
+            assertEquals("H.264", it.videoCodec); assertEquals("AAC", it.audioCodec); assertEquals(30f, it.fps!!, 0.01f)
+        }
+        assertNull(ui { p.state.problem })
+    }
+
+    @Test fun `explica por que no se puede reproducir y permite reintentar`() = player { p ->
+        val text = File(temp.root, "texto.mp4").apply { writeText("esto no es un video ".repeat(200)) }
+        ui { p.open(text.path) }
+        p.until("formato", 2_000) { state.problem?.contains("formato") == true }
+        assertNotNull(ui { p.state.error }); assertFalse(ui { p.state.loading || p.state.ready || p.state.playing })
+
+        val gone = File(temp.root, "movido.mp4")
+        ui { p.open(gone.path) }
+        p.until("ausente", 2_000) { state.problem?.contains("ya no está en su sitio") == true }
+        video.copyTo(gone)
+        ui { p.retry() }
+        p.until("reproduce") { state.ready && state.playing && state.problem == null }
+    }
+
+    @Test fun `un error anterior no se atribuye al video siguiente`() = player { p ->
+        val bad = File(temp.root, "malo.mp4").apply { writeText("nada") }
+        repeat(6) { n ->
+            ui { p.open(bad.path) }; Thread.sleep(n * 15L); ui { p.open(video.path) }
+            p.until("abre") { assertNull(state.problem); state.ready }
+        }
+    }
+
+    /** Si se diera la posición del anterior, se guardaría como marca del nuevo. */
+    @Test fun `al cambiar de video no se da la posicion del anterior`() = player { p ->
+        val short = File(temp.root, "corto.mp4")
+        runBlocking { Ffmpeg.run(listOf("-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=2", "-pix_fmt", "yuv420p", short.path)) }
+        repeat(5) {
+            ui { p.open(video.path, startMs = 4_000) }; p.until("primero") { state.ready && state.positionMs >= 3_900 }
+            ui { p.open(short.path, paused = true) }
+            p.until("segundo") { if (state.ready) assertTrue("${state.positionMs} de ${state.durationMs}", state.positionMs < 1_000 && state.durationMs in 1..2_500); state.ready }
+        }
+    }
+
+    @Test fun `retomado a mitad y en repeticion vuelve al principio`() = player { p ->
+        ui { p.setRepeatOne(true); p.open(video.path, startMs = 4_500) }
+        p.until("empieza donde se pidió") { if (state.ready) assertTrue("${state.positionMs}", state.positionMs >= 4_300); state.ready }
+        p.until("vuelta") { state.positionMs in 1..1_500 }
+    }
+
+    @Test fun `silenciar y volver recupera el volumen`() = player(35, 80) { p ->
+        ui {
+            p.toggleMute(); assertEquals(0, p.volume); p.toggleMute(); assertEquals(35, p.volume)
+            for (v in 30 downTo 0 step 3) p.dragVolume(v)
+            p.settleVolume(); assertEquals(0, p.volume); p.toggleMute(); assertEquals("el nivel de antes de arrastrar", 35, p.volume)
+        }
+    }
+
+    @Test fun `se abre en silencio y recuerda el nivel de otra sesion`() = player(0, 45) { p -> ui { p.toggleMute(); assertEquals(45, p.volume) } }
+
+    /** La imagen tiene el tamaño de la ventana: se mide qué parte ocupa el video y cuál queda negra. */
+    @Test fun `aspecto ajustar, original y llenar`() = player { p ->
+        val white = File(temp.root, "blanco.mp4")
+        runBlocking { Ffmpeg.run(listOf("-f", "lavfi", "-i", "color=white:size=640x360:rate=30:duration=2", "-pix_fmt", "yuv420p", white.path)) }
+        ui { p.resize(1280, 960); p.open(white.path, paused = true) }
+        fun width(mode: AspectMode): Pair<Int, Int> {
+            ui { p.setAspect(mode) }; Thread.sleep(500)
+            return ui {
+                org.jetbrains.skia.Bitmap.makeFromImage(p.frame!!).let { b ->
+                    fun lit(x: Int, y: Int) = (b.getColor(x, y) and 0xFFFFFF).let { (it and 255) + (it shr 8 and 255) + (it shr 16) > 60 }
+                    (0 until b.width).count { lit(it, 480) } to (0 until b.height).count { lit(640, it) }
+                }
+            }
+        }
+        p.until("listo") { state.ready && frame != null }
+        width(AspectMode.FIT).let { (w, h) -> assertTrue("ajustar $w x $h", w == 1280 && h in 718..722) }
+        width(AspectMode.ORIGINAL).let { (w, h) -> assertTrue("original $w x $h", w in 638..642 && h in 358..362) }
+        width(AspectMode.FILL).let { (w, h) -> assertTrue("llenar $w x $h", w == 1280 && h == 960) }
+    }
+}

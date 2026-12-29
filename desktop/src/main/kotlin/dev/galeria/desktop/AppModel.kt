@@ -16,6 +16,7 @@ import dev.galeria.core.model.image.FitMode
 import dev.galeria.core.model.image.PixelSize
 import dev.galeria.core.model.image.ResizePlanner
 import dev.galeria.core.model.image.ScaleTarget
+import dev.galeria.core.model.player.ResumeStore
 import dev.galeria.core.model.settings.AppSettings
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
@@ -62,6 +63,7 @@ class AppModel(val files: AppFiles, private val scope: CoroutineScope) {
     var message by mutableStateOf<String?>(null)
     val thumbnails = Thumbnails(files.thumbnails)
     val gallery = GalleryMemory()
+    val resume = ResumeStore(files.positions)
     private val held = HeldFiles(files.trash)
     private val stack = mutableStateListOf<Screen>(Screen.Gallery)
     val screen get() = stack.last()
@@ -144,6 +146,7 @@ class AppModel(val files: AppFiles, private val scope: CoroutineScope) {
             if (target.exists() && !name.equals(item.name, ignoreCase = true)) throw IOException("Ya hay un archivo con ese nombre")
             retry { if (!item.file.renameTo(target)) throw IOException("Windows no permitió cambiar el nombre. ¿Está abierto en otro programa?") }
         }
+        withContext(Dispatchers.IO) { resume.moved(item.uri, target.path) }
         replace(item, Library.entry(target))
     }
 

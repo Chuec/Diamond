@@ -31,6 +31,7 @@ private interface MpvLib : Library {
     fun mpv_get_property_string(ctx: Pointer, name: String): Pointer?
     fun mpv_command(ctx: Pointer, args: Array<String?>): Int
     fun mpv_free(data: Pointer)
+    fun mpv_wait_event(ctx: Pointer, timeout: Double): Pointer
     fun mpv_render_context_create(out: PointerByReference, ctx: Pointer, params: Pointer): Int
     fun mpv_render_context_set_update_callback(render: Pointer, callback: Update?, data: Pointer?)
     fun mpv_render_context_update(render: Pointer): Long
@@ -80,6 +81,30 @@ class Mpv(private val onFrame: (Image) -> Unit) : AutoCloseable {
         if (destroyed) null else lib.mpv_get_property_string(ctx, name)?.let { p -> try { p.getString(0, "UTF-8") } finally { lib.mpv_free(p) } }
     }
     fun command(vararg args: String) = life.read { !destroyed && lib.mpv_command(ctx, arrayOf(*args, null)) >= 0 }
+
+    private val events = Any()
+    private var failure: Int? = null
+
+    fun load(path: String): Boolean = synchronized(events) {
+        failure() // se vacían los avisos del archivo anterior
+        failure = null
+        command("loadfile", path)
+    }
+
+    /** Código de error si el último archivo no se pudo reproducir. El motor solo admite que un hilo a la vez lea sus avisos. */
+    fun failure(): Int? = synchronized(events) {
+        life.read {
+            while (!destroyed) {
+                val event = lib.mpv_wait_event(ctx, 0.0) // mpv_event {int event_id; int error; uint64 userdata; void* data}
+                when (event.getInt(0)) {
+                    0 -> break
+                    START_FILE -> failure = null
+                    END_FILE -> event.getPointer(16)?.let { if (it.getInt(0) == END_BY_ERROR) failure = it.getInt(4) }
+                }
+            }
+        }
+        failure
+    }
 
     /** Medida en píxeles de la zona donde se verá el video. */
     fun resize(w: Int, h: Int) {
@@ -134,8 +159,10 @@ class Mpv(private val onFrame: (Image) -> Unit) : AutoCloseable {
         items.forEachIndexed { i, (type, data) -> setInt(i * 16L, type); setPointer(i * 16L + 8, data) }
     }
 
-    private companion object {
-        const val API_TYPE = 1; const val SW_SIZE = 17; const val SW_FORMAT = 18; const val SW_STRIDE = 19; const val SW_POINTER = 20
-        const val UPDATE_FRAME = 1L
+    companion object {
+        const val ERROR_LOADING = -13; const val ERROR_NOTHING_TO_PLAY = -16; const val ERROR_UNKNOWN_FORMAT = -17
+        private const val START_FILE = 6; private const val END_FILE = 7; private const val END_BY_ERROR = 4
+        private const val API_TYPE = 1; private const val SW_SIZE = 17; private const val SW_FORMAT = 18; private const val SW_STRIDE = 19; private const val SW_POINTER = 20
+        private const val UPDATE_FRAME = 1L
     }
 }

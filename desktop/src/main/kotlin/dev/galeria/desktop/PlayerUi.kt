@@ -89,7 +89,7 @@ fun PlayerScreen(app: AppModel, item: MediaEntry, keys: Keys, fullscreen: Boolea
     }
     val pinned = !state.playing || panel != null || menu || menuAt != null || renaming
     LaunchedEffect(touches, pinned) { if (!pinned) { delay(2_500); controls = false } else controls = true }
-    LaunchedEffect(controls) { player.raiseSubtitles(controls) }
+    LaunchedEffect(controls) { player.raiseSubtitles(if (controls) 0.18f else 0f) }
 
     OnKeys(keys) { e ->
         if (renaming) return@OnKeys false
@@ -125,7 +125,7 @@ fun PlayerScreen(app: AppModel, item: MediaEntry, keys: Keys, fullscreen: Boolea
             repeat = RepeatMode.entries[(repeat.ordinal + 1) % RepeatMode.entries.size]; player.setRepeatOne(repeat == RepeatMode.ONE)
         })
         MenuOption(Symbols.ArrowRange, if (player.loop.isActive) "Quitar bucle A-B" else if (player.loop.a != null) "Marcar final (B)" else "Repetir un tramo: marcar inicio (A)", onClick = run { player.cycleLoop() })
-        MenuOption(Symbols.AspectRatio, if (fill) "Ajustar a la ventana" else "Llenar la ventana", onClick = run { fill = !fill; player.setFill(fill) })
+        MenuOption(Symbols.AspectRatio, if (fill) "Ajustar a la ventana" else "Llenar la ventana", onClick = run { fill = !fill; player.setAspect(if (fill) dev.galeria.core.model.player.AspectMode.FILL else dev.galeria.core.model.player.AspectMode.FIT) })
         MenuLine(); MenuTitle("Archivo")
         MenuOption(Symbols.Info, "Detalles", "I", onClick = run { panel = Panel.DETAILS })
         MenuOption(Symbols.ContentCopy, "Copiar para compartir", "Ctrl+C", onClick = run { app.copy(item) })
