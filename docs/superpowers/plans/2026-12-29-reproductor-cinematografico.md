@@ -137,7 +137,7 @@ assertEquals("AVI", containerName("mp4", "avi")) // la extensión miente
 
 ### Tarea 5: motor
 - [x] Cierre nativo de `skiko`: causa, medidas y límites en `docs/superpowers/specs/2026-12-29-cierre-skiko-investigacion.md`.
-- [ ] En `UiTest.videos`, el doble clic que abre el video a veces solo lo selecciona y la espera «avanza» se agota. Hacer que la prueba compruebe que el reproductor se abrió, sin tocar la galería.
+- [x] `UiTest.videos` comprueba que el reproductor se abrió y repite el doble clic si la galería solo seleccionó. La galería no se toca.
 **Produce:** `Playback` añade `loading: Boolean`, `ready: Boolean`, `facts: VideoFacts?`. `PlayerController` añade `volumeLevel: VolumeLevel`, `toggleMute()`, `settleVolume()`, `setAspect(AspectMode)`, `retry()`. `DesktopConfig` añade `lastVolume: Int = 100`; `volume` sigue siendo el nivel actual, así el recorte se comporta igual. `AppModel` añade `resume: ResumeStore`.
 
 - [ ] Pruebas que fallan, en `EngineTest`: un `.mp4` que es texto da «formato no reconocido» en menos de 2 s; una ruta inexistente da «ya no está en su sitio»; `retry()` tras restaurar el archivo reproduce; los datos de la muestra son 640 × 360, H.264, AAC, 30 fps y MP4; `ready` es falso hasta tener posición; silenciar en 35 y volver deja 35.

@@ -64,6 +64,21 @@ class UiTest {
     private fun SkikoComposeUiTest.side(label: String) = onAllNodes(hasText(label) and hasClickAction()).onFirst().performClick()
     private fun SkikoComposeUiTest.mouse(name: String, block: MouseInjectionScope.() -> Unit) { wait(name) { has(hasContentDescription(name)) }; onAllNodes(hasContentDescription(name)).onFirst().performMouseInput(block); waitForIdle() }
     private fun SkikoComposeUiTest.open(name: String) = mouse(name) { doubleClick() }
+    /**
+     * Abre un video y comprueba que el reproductor está en pantalla. La galería mide el doble clic con el reloj real: si el equipo va
+     * cargado, los dos clics de la prueba pueden llegar demasiado separados y solo seleccionan. Entonces se repite, como haría una persona.
+     */
+    private fun SkikoComposeUiTest.play(m: AppModel, name: String) {
+        fun opened() = (m.screen as? Screen.Viewing)?.let { File(it.uri).name == name } == true
+        var tries = 0
+        while (!opened() && tries < 5) {
+            // Que caduque el intento anterior: si no, el primer clic ya abriría el video y el segundo lo pausaría.
+            if (tries++ > 0) Thread.sleep(500)
+            open(name)
+        }
+        assertTrue("$name no se abrió tras $tries intentos: ${m.screen}", opened())
+        wait("reproductor de $name") { wake(); has(hasContentDescription("Pantalla completa")) }
+    }
     private var x = 300f
     /** Mueve el ratón para que el reproductor enseñe los controles. */
     private fun SkikoComposeUiTest.wake() { x += 1; onNodeWithTag("ventana").performMouseInput { moveTo(androidx.compose.ui.geometry.Offset(x, 300f)) } }
@@ -98,11 +113,12 @@ class UiTest {
     @Test fun videos() = app { m ->
         side("Videos"); wait("miniaturas") { m.entries.orEmpty().filter { it.isVideo }.let { v -> v.size == 2 && v.all { m.thumbnails.cached(it) != null } } }
         wait("duración a la vista") { onAllNodes(hasText("00:20")).fetchSemanticsNodes().size == 2 }; shot("8-videos")
-        open("video 1.mp4"); wait("duración") { has(hasText("00:20")) }; wait("avanza") { wake(); has(hasText("00:02")) }; wake()
+        play(m, "video 1.mp4"); wait("duración") { has(hasText("00:20")) }
+        wait("avanza") { wake(); (2..19).any { has(hasText("00:%02d".format(it))) } }; wake()
         icon("Pausar"); wait("pausado") { has(hasContentDescription("Reproducir")) }; shot("9-reproductor")
         icon("Más opciones"); shot("10-reproductor-menu"); press("Subtítulos"); wait("panel") { has(hasText("Desactivados")) }; shot("11-subtitulos")
         onNodeWithText("Desactivados").assertExists(); m.back(); wait("lista") { has(hasContentDescription("video 2.mp4")) }
-        open("video 1.mp4"); icon("Video siguiente"); wait("segundo") { has(hasText("video 2.mp4")) && has(hasText("00:20")) }
+        play(m, "video 1.mp4"); icon("Video siguiente"); wait("segundo") { has(hasText("video 2.mp4")) && has(hasText("00:20")) }
         icon("Más opciones"); press("Renombrar"); onNode(hasSetTextAction()).performTextReplacement("fiesta"); press("Guardar")
         wait("renombrado en uso") { File(m.files.videos, "fiesta.mp4").isFile && has(hasText("fiesta.mp4")) && has(hasText("00:20")) }
         icon("Más opciones"); press("Recortar"); wait("recorte listo") { has(hasText("Quedan 00:20.0")) }
