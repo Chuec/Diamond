@@ -34,7 +34,6 @@
 | `AppSettings.kt`, `PlayerLogic.kt` | Valor inicial, siguiente video, 0.75x |
 | `Mpv.kt`, `PlayerController.kt`, `PlayerUi.kt`, `AppModel.kt`, `AppFiles.kt` | Windows |
 | `PlayerEngine.kt`, `PlayerViewModel.kt`, `PlayerScreen.kt`, `PlayerControls.kt`, `GaleriaApp.kt`, `MainActivity.kt` (solo conexión) | Android |
-| `desktop/build.gradle.kts` | `maxParallelForks = 3`, para la clase de pruebas nueva |
 | `UiTest.kt`, `docs/settings.example.json`, `README.md` | Pasos del menú, ejemplo y documentación |
 
 `PlayerGestures.kt`, `LockOverlay.kt`, `TrimUi.kt` y `TrimScreen.kt` no se modifican.
@@ -137,6 +136,8 @@ assertEquals("AVI", containerName("mp4", "avi")) // la extensión miente
 ## Fase 3. Windows
 
 ### Tarea 5: motor
+- [ ] **Antes de nada:** investigar un cierre nativo intermitente de `skiko` (`RenderNode_nDrawInto` y `RenderNode_nEndRecording`) visto 3 veces en `UiTest.videos`, con el reproductor anterior. Descartado: que libmpv escriba fuera de su memoria. No se reprodujo en 49 ciclos de abrir y cerrar en la rama ni en 39 en `master`. Revisar la vida de los fotogramas entre `Mpv`, `PlayerController.show` y el dibujo.
+- [ ] En `UiTest.videos`, la espera «avanza» exige ver justo `00:02` y falla con el equipo cargado, también en `master`: aceptar cualquier tiempo desde `00:02`.
 **Produce:** `Playback` añade `loading: Boolean`, `ready: Boolean`, `facts: VideoFacts?`. `PlayerController` añade `volumeLevel: VolumeLevel`, `toggleMute()`, `settleVolume()`, `setAspect(AspectMode)`, `retry()`. `DesktopConfig` añade `lastVolume: Int = 100`; `volume` sigue siendo el nivel actual, así el recorte se comporta igual. `AppModel` añade `resume: ResumeStore`.
 
 - [ ] Pruebas que fallan, en `EngineTest`: un `.mp4` que es texto da «formato no reconocido» en menos de 2 s; una ruta inexistente da «ya no está en su sitio»; `retry()` tras restaurar el archivo reproduce; los datos de la muestra son 640 × 360, H.264, AAC, 30 fps y MP4; `ready` es falso hasta tener posición; silenciar en 35 y volver deja 35.
