@@ -65,4 +65,4 @@ Las cuatro pruebas de `PlayerLifecycleTest` fallaban antes de las medidas: una e
 
 - `Mpv.close()` espera a las consultas en curso; mientras tanto ocupa el hilo de la interfaz. La prueba exige menos de 2 s.
 - El tercer volcado (`nEndRecording`) no se ha reproducido por separado.
-- La espera «avanza» de `UiTest.videos` sigue fallando con el equipo cargado, también en `master`. Es otro problema, pendiente en la tarea 5.
+- La espera «avanza» de `UiTest.videos` falla a ratos, igual antes que después de estas medidas (1 de 5 en ambos casos; con dos procesos a la vez, 3 de 3). No es el reproductor: el doble clic de la prueba se queda en una selección y la app sigue en la galería. Pendiente en la tarea 5.
