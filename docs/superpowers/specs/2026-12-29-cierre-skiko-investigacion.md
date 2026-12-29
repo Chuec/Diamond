@@ -1,6 +1,6 @@
 # Cierre inesperado de Skiko: investigación
 
-Estado: causa identificada y reproducida. Medidas probadas en una copia temporal, **pendientes de aprobación**; el código de la app no ha cambiado.
+Estado: causa identificada y reproducida. Medidas 1 y 2 aprobadas y aplicadas en `PlayerController.kt` y `Mpv.kt`; pruebas en `PlayerLifecycleTest.kt`.
 
 ## Síntoma
 
@@ -49,7 +49,7 @@ No se ha observado. En una ventana real de Compose, 785 de 785 fotogramas se cam
 
 Aquellos 88 ciclos sin fallo no probaban nada: la carrera seguía ahí.
 
-## Medidas propuestas
+## Medidas
 
 1. `PlayerController`: `scope.launch(Dispatchers.Main) { show(image) }`, para no depender del `scope`.
 2. `Mpv`: un cerrojo de lectura y escritura; las llamadas posteriores al cierre no llegan a libmpv.
@@ -58,3 +58,11 @@ Aquellos 88 ciclos sin fallo no probaban nada: la carrera seguía ahí.
 Probadas juntas en la copia: `UiTest` 4/4, `EngineTest` 9/9, y ventana real con 34 cierres sin incidencias. La 1, además, llevó 184 de 184 fotogramas de `UiTest.videos` al hilo de la interfaz.
 
 **Alcance:** ambos archivos son internos del reproductor, pero la pantalla de recorte también los usa. `TrimUi.kt` no se modifica.
+
+## Pruebas y límites
+
+Las cuatro pruebas de `PlayerLifecycleTest` fallaban antes de las medidas: una encontró el fotograma liberado durante el dibujo y las otras tres se bloqueaban, porque libmpv no respondía después de destruirse.
+
+- `Mpv.close()` espera a las consultas en curso; mientras tanto ocupa el hilo de la interfaz. La prueba exige menos de 2 s.
+- El tercer volcado (`nEndRecording`) no se ha reproducido por separado.
+- La espera «avanza» de `UiTest.videos` sigue fallando con el equipo cargado, también en `master`. Es otro problema, pendiente en la tarea 5.

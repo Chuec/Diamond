@@ -9,7 +9,10 @@ import com.sun.jna.ptr.PointerByReference
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Semaphore
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
 import kotlin.concurrent.thread
+import kotlin.concurrent.write
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
@@ -50,6 +53,9 @@ class Mpv(private val onFrame: (Image) -> Unit) : AutoCloseable {
     @Volatile private var height = 0
     @Volatile private var dirty = false
     private val painter: Thread
+    /** Las órdenes comparten el paso; [close] espera a las que estén en curso y deja sin efecto las siguientes. */
+    private val life = ReentrantReadWriteLock()
+    private var destroyed = false
 
     init {
         for ((k, v) in mapOf(
@@ -68,9 +74,12 @@ class Mpv(private val onFrame: (Image) -> Unit) : AutoCloseable {
         painter = thread(name = "mpv-imagen", isDaemon = true) { paint() }
     }
 
-    fun set(name: String, value: String) = lib.mpv_set_property_string(ctx, name, value) >= 0
-    fun get(name: String): String? = lib.mpv_get_property_string(ctx, name)?.let { p -> try { p.getString(0, "UTF-8") } finally { lib.mpv_free(p) } }
-    fun command(vararg args: String) = lib.mpv_command(ctx, arrayOf(*args, null)) >= 0
+    // Tras cerrar, [set] y [command] devuelven falso y [get] nulo: libmpv ya no existe.
+    fun set(name: String, value: String) = life.read { !destroyed && lib.mpv_set_property_string(ctx, name, value) >= 0 }
+    fun get(name: String): String? = life.read {
+        if (destroyed) null else lib.mpv_get_property_string(ctx, name)?.let { p -> try { p.getString(0, "UTF-8") } finally { lib.mpv_free(p) } }
+    }
+    fun command(vararg args: String) = life.read { !destroyed && lib.mpv_command(ctx, arrayOf(*args, null)) >= 0 }
 
     /** Medida en píxeles de la zona donde se verá el video. */
     fun resize(w: Int, h: Int) {
@@ -105,12 +114,16 @@ class Mpv(private val onFrame: (Image) -> Unit) : AutoCloseable {
     }
 
     override fun close() {
+        if (!running) return
         lib.mpv_render_context_set_update_callback(render, null, null)
         running = false
         wake.release()
         painter.join()
-        lib.mpv_render_context_free(render)
-        lib.mpv_terminate_destroy(ctx)
+        life.write {
+            destroyed = true
+            lib.mpv_render_context_free(render)
+            lib.mpv_terminate_destroy(ctx)
+        }
     }
 
     private fun text(s: String) = Memory(s.length + 1L).apply { setString(0, s) }

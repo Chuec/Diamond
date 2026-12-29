@@ -39,7 +39,8 @@ class PlayerController(private val scope: CoroutineScope, volume: Int = 100, sil
     var volume by mutableStateOf(volume); private set
     var onEnded: (() -> Unit)? = null
     private var closed = false
-    private val mpv = Mpv { image -> scope.launch { show(image) } }
+    // Siempre en el hilo de la interfaz, sea cual sea [scope]: [show] cierra el fotograma anterior y Compose podría estar dibujándolo.
+    private val mpv = Mpv { image -> scope.launch(Dispatchers.Main) { show(image) } }
     private var poll: Job? = null
     private var opened = 0L
 
