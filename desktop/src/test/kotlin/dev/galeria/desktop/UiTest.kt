@@ -27,68 +27,7 @@ import org.junit.rules.TemporaryFolder
 
 /** Recorre la interfaz real sin abrir ventanas, con archivos creados para la prueba. */
 @OptIn(ExperimentalTestApi::class)
-class UiTest {
-    @get:Rule val temp = TemporaryFolder()
-    private val shots = File(System.getProperty("capturas")).apply { mkdirs() }
-
-    private fun app(block: SkikoComposeUiTest.(AppModel) -> Unit) {
-        silentPlayback = true
-        val pics = temp.newFolder("Imágenes"); val vids = temp.newFolder("Videos")
-        runBlocking {
-            for ((i, c) in listOf("orange", "teal", "purple").withIndex())
-                Ffmpeg.run(listOf("-f", "lavfi", "-i", "gradients=size=900x600:c0=$c:c1=white:x0=0:y0=0:x1=900:y1=600", "-frames:v", "1", File(pics, "foto ${i + 1}.jpg").path))
-            for (i in 1..2) Ffmpeg.run(listOf("-f", "lavfi", "-i", "testsrc=size=640x360:rate=30:duration=20", "-f", "lavfi", "-i", "sine=440:duration=20", "-pix_fmt", "yuv420p", File(vids, "video $i.mp4").path))
-        }
-        // Fechas fijas: el orden de la cuadrícula no debe depender de lo que tarde cada archivo en crearse.
-        (pics.listFiles()!! + vids.listFiles()!!).sortedBy { it.name }.forEachIndexed { i, f -> f.setLastModified(1_760_000_000_000 - i * 60_000) }
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        try {
-            runSkikoComposeUiTest(androidx.compose.ui.geometry.Size(1200f, 800f)) {
-                val model = AppModel(AppFiles(temp.newFolder("datos"), pics, vids), scope)
-                val keys = Keys(); val focus = FocusRequester()
-                setContent {
-                    Box(Modifier.onPreviewKeyEvent(keys::handle).focusRequester(focus).focusable().testTag("ventana")) { App(model, keys, false) {} }
-                    LaunchedEffect(Unit) { focus.requestFocus() }
-                }
-                block(model)
-            }
-        } finally { scope.cancel() }
-    }
-
-    private fun SkikoComposeUiTest.shot(name: String) =
-        File(shots, "$name.png").writeBytes(Image.makeFromBitmap(captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes)
-    private fun SkikoComposeUiTest.wait(what: String, condition: () -> Boolean) = waitUntil(what, 20_000, condition)
-    private fun SkikoComposeUiTest.has(m: SemanticsMatcher) = onAllNodes(m).fetchSemanticsNodes().isNotEmpty()
-    private fun SkikoComposeUiTest.press(text: String) { wait("texto $text") { has(hasText(text) and hasClickAction()) }; onAllNodes(hasText(text) and hasClickAction()).onLast().performClick() }
-    private fun SkikoComposeUiTest.icon(label: String) { wait("icono $label") { has(hasContentDescription(label)) }; onAllNodes(hasContentDescription(label)).onLast().performClick() }
-    private fun SkikoComposeUiTest.side(label: String) = onAllNodes(hasText(label) and hasClickAction()).onFirst().performClick()
-    private fun SkikoComposeUiTest.mouse(name: String, block: MouseInjectionScope.() -> Unit) { wait(name) { has(hasContentDescription(name)) }; onAllNodes(hasContentDescription(name)).onFirst().performMouseInput(block); waitForIdle() }
-    private fun SkikoComposeUiTest.open(name: String) = mouse(name) { doubleClick() }
-    /**
-     * Abre un video y comprueba que el reproductor está en pantalla. La galería mide el doble clic con el reloj real: si el equipo va
-     * cargado, los dos clics de la prueba pueden llegar demasiado separados y solo seleccionan. Entonces se repite, como haría una persona.
-     */
-    private fun SkikoComposeUiTest.play(m: AppModel, name: String) {
-        fun opened() = (m.screen as? Screen.Viewing)?.let { File(it.uri).name == name } == true
-        var tries = 0
-        while (!opened() && tries < 5) {
-            // Que caduque el intento anterior: si no, el primer clic ya abriría el video y el segundo lo pausaría.
-            if (tries++ > 0) Thread.sleep(500)
-            open(name)
-        }
-        assertTrue("$name no se abrió tras $tries intentos: ${m.screen}", opened())
-        wait("reproductor de $name") { wake(); has(hasContentDescription("Pantalla completa")) }
-    }
-    private var x = 300f
-    /** Mueve el ratón para que el reproductor enseñe los controles. */
-    private fun SkikoComposeUiTest.wake() { x += 1; onNodeWithTag("ventana").performMouseInput { moveTo(androidx.compose.ui.geometry.Offset(x, 300f)) } }
-    private fun SkikoComposeUiTest.keys(block: KeyInjectionScope.() -> Unit) {
-        // En la ventana real las teclas llegan aunque nada tenga el foco; aquí hay que dárselo a algo.
-        if (!has(isFocused() and hasSetTextAction())) onNodeWithTag("ventana").requestFocus()
-        onNodeWithTag("ventana").performKeyInput(block); waitForIdle() }
-    private fun SkikoComposeUiTest.ctrl(key: Key) = keys { withKeyDown(Key.CtrlLeft) { pressKey(key) } }
-    private fun AppModel.picked() = gallery.selection.map { File(it).name }.sorted()
-
+class UiTest : UiHarness() {
     @Test fun fotos() = app { m ->
         wait("miniaturas") { m.entries?.size == 5 && m.entries!!.filter { !it.isVideo }.all { m.thumbnails.cached(it) != null } }
         mouse("foto 1.jpg") { click() }; wait("propiedades") { has(hasText("900 × 600", substring = true)) }; shot("1-galeria")
@@ -116,17 +55,17 @@ class UiTest {
         play(m, "video 1.mp4"); wait("duración") { has(hasText("00:20")) }
         wait("avanza") { wake(); (2..19).any { has(hasText("00:%02d".format(it))) } }; wake()
         icon("Pausar"); wait("pausado") { has(hasContentDescription("Reproducir")) }; shot("9-reproductor")
-        icon("Más opciones"); shot("10-reproductor-menu"); press("Subtítulos"); wait("panel") { has(hasText("Desactivados")) }; shot("11-subtitulos")
+        icon("Configuración"); shot("10-reproductor-menu"); option("Subtítulos"); wait("panel") { has(hasText("Desactivados")) }; shot("11-subtitulos")
         onNodeWithText("Desactivados").assertExists(); m.back(); wait("lista") { has(hasContentDescription("video 2.mp4")) }
         play(m, "video 1.mp4"); icon("Video siguiente"); wait("segundo") { has(hasText("video 2.mp4")) && has(hasText("00:20")) }
-        icon("Más opciones"); press("Renombrar"); onNode(hasSetTextAction()).performTextReplacement("fiesta"); press("Guardar")
+        icon("Configuración"); option("Renombrar"); onNode(hasSetTextAction()).performTextReplacement("fiesta"); press("Guardar")
         wait("renombrado en uso") { File(m.files.videos, "fiesta.mp4").isFile && has(hasText("fiesta.mp4")) && has(hasText("00:20")) }
-        icon("Más opciones"); press("Recortar"); wait("recorte listo") { has(hasText("Quedan 00:20.0")) }
+        icon("Configuración"); option("Recortar"); wait("recorte listo") { has(hasText("Quedan 00:20.0")) }
         repeat(3) { icon("Inicio +1 segundos") }; repeat(2) { icon("Final −1 segundos") }; press("1:1"); wait("tramo") { has(hasText("Quedan 00:15.0")) }
         Thread.sleep(2_000); waitForIdle(); shot("12-recortar-video")
         press("Guardar copia"); val out = File(m.files.exports, "fiesta_recorte.mp4"); wait("video recortado") { out.isFile && m.screen is Screen.Viewing }
         assertEquals(listOf("fiesta_recorte.mp4"), m.files.exports.list()!!.toList())
-        icon("Más opciones"); press("Borrar"); wait("borrado en uso") { !File(m.files.videos, "fiesta.mp4").exists() && m.busy == null }
+        icon("Configuración"); option("Borrar"); wait("borrado en uso") { !File(m.files.videos, "fiesta.mp4").exists() && m.busy == null }
         m.switchTo(Screen.Trash); wait("papelera") { has(hasText("Videos (1)")) }
         press("Videos (1)"); press("Vaciar videos"); shot("13-vaciar"); press("Eliminar"); wait("vacía") { has(hasText("Videos (0)")) }
     }

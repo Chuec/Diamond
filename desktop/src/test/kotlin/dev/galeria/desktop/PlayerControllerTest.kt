@@ -86,6 +86,31 @@ class PlayerControllerTest {
         p.until("vuelta") { state.positionMs in 1..1_500 }
     }
 
+    /** Al llegar a B, el motor cree que el archivo se acabó: no debe pasar al siguiente video. */
+    @Test fun `marcar el final del bucle en pausa no termina el video`() = repeat(8) { round ->
+        player { p ->
+            var ended = 0
+            ui { p.onEnded = { ended++ }; p.open(video.path, paused = true) }; p.until("listo") { state.ready }
+            ui { p.seekTo(1_000); p.cycleLoop(); p.seekTo(2_000) }; Thread.sleep(round * 15L) // con el salto aún en curso
+            ui { p.cycleLoop(); assertTrue(p.loop.isActive) }
+            Thread.sleep(700); assertEquals(0, ended); assertFalse(ui { p.state.ended })
+            ui { p.play() }
+            repeat(2) { p.until("vuelve a A") { state.positionMs in 1_000..1_500 }; p.until("avanza") { state.positionMs in 1_600..2_050 } }
+            assertEquals(0, ended); assertTrue(ui { p.state.playing })
+        }
+    }
+
+    /** Una lectura en curso no debe devolver el sitio viejo y desviar el salto siguiente. */
+    @Test fun `los saltos seguidos se suman`() = player { p ->
+        ui { p.open(video.path, paused = true) }; p.until("listo") { state.ready }
+        repeat(12) { round ->
+            ui { p.seekTo(0) }
+            repeat(5) { Thread.sleep(10L + round * 7); ui { p.seekBy(1_000) } }
+            assertEquals("ronda $round", 5_000, ui { p.state.positionMs })
+        }
+        p.until("llega") { !state.loading && state.positionMs in 4_900..5_100 }
+    }
+
     @Test fun `silenciar y volver recupera el volumen`() = player(35, 80) { p ->
         ui {
             p.toggleMute(); assertEquals(0, p.volume); p.toggleMute(); assertEquals(35, p.volume)

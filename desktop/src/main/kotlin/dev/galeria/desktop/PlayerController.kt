@@ -58,6 +58,7 @@ class PlayerController(private val scope: CoroutineScope, volume: Int = 100, sil
     private var poll: Job? = null
     private var opened = 0L
     private var path = ""
+    private var seekedAt = Long.MIN_VALUE / 2
 
     init { if (silent) mpv.set("ao", "null"); mpv.set("volume", volume.toString()) }
 
@@ -78,9 +79,20 @@ class PlayerController(private val scope: CoroutineScope, volume: Int = 100, sil
         mpv.set("start", String.format(Locale.ROOT, "%.3f", startMs / 1000.0))
         mpv.load(path)
         poll?.cancel()
-        poll = scope.launch {
+        poll = scope.launch(Dispatchers.Main) { // como los fotogramas: [open] y [seekTo] no deben cruzarse con esto
             while (isActive) {
-                val next = withContext(Dispatchers.IO) { read(path) }
+                val asked = System.nanoTime()
+                // Mientras busca el punto de inicio, el motor puede dar un cero que no es una posición real.
+                val next = withContext(Dispatchers.IO) { read(path) }.let {
+                    when {
+                        !state.ready && it.loading -> it.copy(ready = false)
+                        // Tras un salto manda el destino hasta que el motor llegue: si no, dos saltos seguidos partirían del sitio viejo.
+                        state.ready && it.ready && (it.loading || asked < seekedAt + SEEK_SETTLES_NS) -> it.copy(positionMs = state.positionMs, ended = false)
+                        // Con un tramo marcado, «terminado» es haber llegado a B, no al final del archivo.
+                        it.ended && loop.isActive -> it.copy(ended = false)
+                        else -> it
+                    }
+                }
                 // Solo para la apertura: si se queda puesto, al repetir el video volvería a este punto y no al principio.
                 if (next.ready && !state.ready) mpv.set("start", "none")
                 val justEnded = next.ended && !state.ended
@@ -145,13 +157,18 @@ class PlayerController(private val scope: CoroutineScope, volume: Int = 100, sil
 
     fun resize(w: Int, h: Int) = mpv.resize(w, h)
 
-    fun play() { if (state.ended) seekTo(0); mpv.set("pause", "no") }
+    fun play() {
+        val b = loop.b
+        if (state.ended) seekTo(0) else if (loop.isActive && b != null && state.positionMs in b - 100..b + 100) seekTo(loop.a!!) // parado en B, el motor no vuelve solo
+        mpv.set("pause", "no")
+    }
     fun pause() { mpv.set("pause", "yes") }
     fun toggle() { if (state.playing) pause() else play() }
 
     fun seekTo(ms: Long, exact: Boolean = true) {
         val target = ms.coerceIn(0, state.durationMs)
         state = state.copy(positionMs = target, ended = false)
+        seekedAt = System.nanoTime()
         mpv.command("seek", String.format(Locale.ROOT, "%.3f", target / 1000.0), if (exact) "absolute+exact" else "absolute+keyframes")
     }
     fun seekBy(ms: Long) = seekTo(state.positionMs + ms)
@@ -212,4 +229,6 @@ class PlayerController(private val scope: CoroutineScope, volume: Int = 100, sil
         mpv.close()
         frame?.close(); frame = null
     }
+
+    private companion object { const val SEEK_SETTLES_NS = 100_000_000L }
 }
