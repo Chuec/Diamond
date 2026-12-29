@@ -9,6 +9,7 @@
     ],
     "player": {
         "doubleTapSeconds": 10,
+        "autoplayNext": true,
         "subtitles": {
             "sizeScale": 1.2,
             "font": "SANS",

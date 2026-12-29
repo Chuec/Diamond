@@ -73,7 +73,13 @@ data class UiProfile(
 }
 
 @Serializable
-data class PlayerSettings(val doubleTapSeconds: Int = 10, val subtitles: SubtitleStyle = SubtitleStyle())
+data class PlayerSettings(
+    /** Salto de los botones, las flechas y el doble toque. */
+    val doubleTapSeconds: Int = 5,
+    val subtitles: SubtitleStyle = SubtitleStyle(),
+    /** Al terminar un video empieza el siguiente de la lista. */
+    val autoplayNext: Boolean = true,
+)
 
 @Serializable enum class SubtitleFont { SANS, SERIF, MONO, CASUAL }
 

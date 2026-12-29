@@ -47,7 +47,7 @@ object GestureMath {
 object PlaybackSpeed {
     const val MIN = 0.25f
     const val MAX = 4f
-    val shortcuts = listOf(0.5f, 1f, 1.25f, 1.5f, 2f)
+    val shortcuts = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
     fun snap(value: Float): Float = ((value * 20).roundToInt() / 20f).coerceIn(MIN, MAX)
 }
 
@@ -62,9 +62,10 @@ fun followedIndex(old: List<String>, index: Int, new: List<String>): Int? {
 
 enum class RepeatMode { OFF, ONE, LIST }
 
-/** Qué se reproduce al terminar el video [index]; null si hay que parar. */
-fun indexAfterEnd(index: Int, size: Int, mode: RepeatMode): Int? = when {
-    size <= 0 || mode == RepeatMode.OFF -> null
+/** Qué se reproduce al terminar el video [index]; null si hay que parar. Con [autoplay] se pasa al siguiente aunque no se repita la lista. */
+fun indexAfterEnd(index: Int, size: Int, mode: RepeatMode, autoplay: Boolean = false): Int? = when {
+    size <= 0 -> null
+    mode == RepeatMode.OFF -> (index + 1).takeIf { autoplay && index >= 0 && it < size }
     mode == RepeatMode.ONE -> index
     else -> (index + 1) % size
 }

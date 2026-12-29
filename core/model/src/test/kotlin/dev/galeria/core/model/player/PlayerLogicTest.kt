@@ -45,4 +45,13 @@ class PlayerLogicTest {
         assertEquals(2, indexAfterEnd(1, 3, RepeatMode.LIST)); assertEquals(0, indexAfterEnd(2, 3, RepeatMode.LIST))
         assertEquals(0, indexAfterEnd(0, 1, RepeatMode.LIST))
     }
+
+    @Test fun `el siguiente video empieza solo y se detiene en el ultimo`() {
+        assertEquals(1, indexAfterEnd(0, 3, RepeatMode.OFF, autoplay = true)); assertNull(indexAfterEnd(2, 3, RepeatMode.OFF, autoplay = true))
+        assertNull(indexAfterEnd(0, 0, RepeatMode.OFF, autoplay = true)); assertNull(indexAfterEnd(-1, 3, RepeatMode.OFF, autoplay = true))
+        assertEquals(1, indexAfterEnd(1, 3, RepeatMode.ONE, autoplay = true))
+        assertEquals(0, indexAfterEnd(2, 3, RepeatMode.LIST, autoplay = false)); assertEquals(0, indexAfterEnd(2, 3, RepeatMode.LIST, autoplay = true))
+    }
+
+    @Test fun `velocidades rapidas`() = assertEquals(listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f), PlaybackSpeed.shortcuts)
 }

@@ -57,4 +57,13 @@ class AppSettingsTest {
         assertEquals("cine", s.activeProfile.id)
         assertEquals("#FFEB3B", s.player.subtitles.textColor)
     }
+
+    @Test fun `el salto nuevo es de 5 s y se conserva el que ya estuviera guardado`() {
+        assertEquals(5, AppSettings().player.doubleTapSeconds)
+        val saved = SettingsJson.decode("""{"schemaVersion":2,"player":{"doubleTapSeconds":10}}""")
+        assertEquals(10, saved.player.doubleTapSeconds)
+        assertEquals(true, saved.player.autoplayNext)
+        val off = saved.copy(player = saved.player.copy(autoplayNext = false))
+        assertEquals(off, SettingsJson.decode(SettingsJson.encode(off)))
+    }
 }
