@@ -57,6 +57,7 @@ import dev.galeria.feature.viewer.ResizeViewModel
 import dev.galeria.feature.viewer.ViewerActions
 import dev.galeria.feature.viewer.ViewerScreen
 import dev.galeria.media.library.toEntry
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -106,8 +107,10 @@ class MainActivity : ComponentActivity() {
         val withAccess = rememberFileAccess(files::canManage)
         val left = { moved: List<MediaEntry> -> gallery.removed(moved.map { it.uri }) }
         val trashAll = { items: List<MediaEntry> -> withAccess { files.trash(items, left) } }
+        // Lo que entra en la zona segura no deja rastro en las posiciones guardadas.
+        val hidden = { moved: List<MediaEntry> -> onDisk { moved.forEach { app.resume.forget(it.uri) } }; left(moved) }
         val hideAll = { items: List<MediaEntry> ->
-            if (!files.vault.value.hasPin) { files.askForPin(); nav.navigate("vault") } else withAccess { files.hide(items, left) }
+            if (!files.vault.value.hasPin) { files.askForPin(); nav.navigate("vault") } else withAccess { files.hide(items, hidden) }
         }
         val trash = { item: MediaEntry -> trashAll(listOf(item)) }
         val hide = { item: MediaEntry -> hideAll(listOf(item)) }
@@ -127,7 +130,7 @@ class MainActivity : ComponentActivity() {
                         onSettings = { nav.navigate("settings") }, onTrashScreen = { nav.navigate("trash") }, onVault = { nav.navigate("vault") },
                         onColumns = { n -> lifecycleScope.launch { app.settings.update { it.saveProfile(it.activeProfile.copy(gridColumns = n)) } } },
                         onShare = ::share, onTrash = trashAll, onHide = hideAll, beforeRename = withAccess,
-                        onRename = { item, name -> files.rename(item, name) { gallery.changed(item.uri, it) } }, details = files::details,
+                        onRename = { item, name -> files.rename(item, name) { renamed(item, it) } }, details = files::details,
                     ),
                 ) { nav.navigate(it.route()) }
             }
@@ -152,7 +155,7 @@ class MainActivity : ComponentActivity() {
                         onShare = { share(listOf(it)) },
                         onTrim = trim, onTrash = trash, onHide = hide,
                         beforeRename = withAccess,
-                        onRename = { item, name -> files.rename(item, name) { gallery.changed(item.uri, it) } },
+                        onRename = { item, name -> files.rename(item, name) { renamed(item, it) } },
                         onWallpaper = files::setWallpaper, screen = app.wallpaper::screen,
                         resize = { convert -> viewModel(entry, key = "convert=$convert") { ResizeViewModel(app.exporter, app.settings, convert) } },
                     ),
@@ -172,13 +175,13 @@ class MainActivity : ComponentActivity() {
                 val secret = isSecret(uri)
                 val vault by files.vault.collectAsState()
                 if (secret && !vault.unlocked) { LaunchedEffect(Unit) { nav.popBackStack("vault", inclusive = false) }; return@composable }
-                val player = viewModel(entry) { PlayerViewModel(app, app.media, app.settings) }
+                val player = viewModel(entry) { PlayerViewModel(app, app.media, app.settings, app.resume) }
                 val list = if (secret) vault.items.mapNotNull { it.toEntry() } else gallery.queue
                 PlayerScreen(
                     uri, list.filter { it.kind == MediaKind.VIDEO }, player, files::details,
                     actions = if (secret) null else PlayerActions(
                         onShare = { share(listOf(it)) }, onTrim = trim, onTrash = trash, onHide = hide, beforeRename = withAccess,
-                        onRename = { item, name, renamed -> files.rename(item, name) { renamed(it); gallery.changed(item.uri, it) } },
+                        onRename = { item, name, before -> files.rename(item, name) { before(it); renamed(item, it) } },
                     ),
                     onTakeOut = takeOut,
                 ) { nav.popBackStack() }
@@ -190,6 +193,11 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         if (!isChangingConfigurations) files.lock()
     }
+
+    private fun onDisk(block: () -> Unit) { lifecycleScope.launch(Dispatchers.IO) { block() } }
+
+    /** La posición guardada sigue al archivo. */
+    private fun renamed(old: MediaEntry, new: MediaEntry) { onDisk { app.resume.moved(old.uri, new.uri) }; gallery.changed(old.uri, new) }
 
     private fun MediaEntry.route() = (if (kind == MediaKind.VIDEO) "player/" else "viewer/") + Uri.encode(uri)
 

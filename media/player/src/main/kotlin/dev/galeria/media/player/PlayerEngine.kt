@@ -26,6 +26,8 @@ import androidx.media3.exoplayer.SeekParameters
 import dev.galeria.core.model.player.AbLoop
 import dev.galeria.core.model.player.PlaybackSpeed
 import dev.galeria.core.model.player.SubtitleText
+import dev.galeria.core.model.player.VideoFacts
+import dev.galeria.core.model.player.codecName
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegMediaSourceFactory
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import io.github.anilbeesetti.nextlib.media3ext.renderer.subtitleDelayMilliseconds
@@ -51,6 +53,10 @@ data class PlaybackState(
     val durationMs: Long = 0,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
+    /** Lo que se ha pedido: sigue en marcha aunque ahora mismo esté cargando. */
+    val playing: Boolean = false,
+    /** El motor ya ha dado una posición real de este video. */
+    val ready: Boolean = false,
     val speed: Float = 1f,
     val loop: AbLoop = AbLoop(),
     val subtitleDelayMs: Long = 0,
@@ -60,7 +66,12 @@ data class PlaybackState(
     /** Medidas tal como se ven, ya girado el video. */
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
+    val facts: VideoFacts? = null,
+    /** El silencio es solo del reproductor: no cambia el volumen del sistema. */
+    val muted: Boolean = false,
     val error: String? = null,
+    /** El motivo del fallo, explicado para la tarjeta de error del reproductor. [error] es el texto del recortador. */
+    val problem: String? = null,
 )
 
 /** Envuelve ExoPlayer y expone un único estado observable. Debe usarse desde el hilo principal. */
@@ -95,6 +106,8 @@ class PlayerEngine(context: Context, private val scope: CoroutineScope) {
                 it.copy(
                     isPlaying = player.isPlaying,
                     isBuffering = player.playbackState == Player.STATE_BUFFERING,
+                    playing = isGoing(player),
+                    ready = it.ready || player.playbackState == Player.STATE_READY,
                     durationMs = player.duration.takeIf { d -> d != C.TIME_UNSET } ?: 0,
                     positionMs = player.currentPosition,
                     speed = player.playbackParameters.speed,
@@ -115,7 +128,8 @@ class PlayerEngine(context: Context, private val scope: CoroutineScope) {
 
         override fun onTracksChanged(tracks: Tracks) {
             selectPendingSubtitle(tracks)
-            mutable.update { it.copy(tracks = options(tracks)) }
+            val playable = tracks.isEmpty || tracks.groups.any { (it.type == C.TRACK_TYPE_VIDEO || it.type == C.TRACK_TYPE_AUDIO) && it.isSupported(true) }
+            mutable.update { it.copy(tracks = options(tracks), facts = facts(tracks), problem = it.problem ?: if (playable) null else UNDECODABLE) }
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -132,7 +146,7 @@ class PlayerEngine(context: Context, private val scope: CoroutineScope) {
                 Log.w("PlayerEngine", "Se reanuda tras un tiempo de espera agotado", error)
                 player.prepare()
             } else {
-                mutable.update { it.copy(error = if (container) "Este formato de video no es compatible todavía" else "No se pudo reproducir el video (código ${error.errorCode})") }
+                mutable.update { it.copy(error = if (container) "Este formato de video no es compatible todavía" else "No se pudo reproducir el video (código ${error.errorCode})", problem = explain(error)) }
             }
         }
     }
@@ -151,14 +165,14 @@ class PlayerEngine(context: Context, private val scope: CoroutineScope) {
         }
     }
 
-    fun open(uri: String) {
+    fun open(uri: String, startMs: Long = 0) {
         if (item?.localConfiguration?.uri.toString() == uri) return
         item = MediaItem.fromUri(uri)
         usingFfmpegContainer = false
         // Se conserva la proporción hasta conocer la nueva: si no, el último fotograma se estira un instante.
-        mutable.value = PlaybackState(videoAspect = mutable.value.videoAspect)
+        mutable.value = PlaybackState(videoAspect = mutable.value.videoAspect, muted = mutable.value.muted)
         player.subtitleDelayMilliseconds = 0 // el desfase era del video anterior
-        load(0)
+        load(startMs)
         player.play()
     }
 
@@ -170,7 +184,7 @@ class PlayerEngine(context: Context, private val scope: CoroutineScope) {
 
     private fun load(positionMs: Long) {
         val current = item ?: return
-        mutable.update { it.copy(error = null) }
+        mutable.update { it.copy(error = null, problem = null) }
         if (usingFfmpegContainer) {
             player.setMediaSource(FfmpegMediaSourceFactory(DefaultDataSource.Factory(context)).createMediaSource(current), positionMs)
         } else {
@@ -179,10 +193,23 @@ class PlayerEngine(context: Context, private val scope: CoroutineScope) {
         player.prepare()
     }
 
-    fun togglePlay() {
-        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
-        if (player.isPlaying) player.pause() else player.play()
+    /** Vuelve a intentarlo desde donde iba; el archivo puede haber cambiado, así que se empieza por el lector normal. */
+    fun retry() {
+        usingFfmpegContainer = false
+        load(player.currentPosition)
+        player.play()
     }
+
+    fun setMuted(value: Boolean) {
+        player.volume = if (value) 0f else 1f
+        mutable.update { it.copy(muted = value) }
+    }
+
+    fun togglePlay() { if (isGoing(player)) player.pause() else play() }
+
+    /** También mientras carga: así se puede pausar un video que aún no ha arrancado. */
+    private fun isGoing(player: Player) = player.playWhenReady && player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+        (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
 
     fun play() {
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
@@ -306,6 +333,31 @@ class PlayerEngine(context: Context, private val scope: CoroutineScope) {
             val label = listOfNotNull(f.label, language, channels).distinct().joinToString(" · ").ifEmpty { "Pista ${g + 1}" }
             TrackOption(kind, g, i, label, group.isTrackSelected(i))
         }
+    }
+
+    private fun facts(tracks: Tracks): VideoFacts {
+        fun format(type: Int) = tracks.groups.filter { it.type == type }.firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull(g::isTrackSelected)?.let(g::getTrackFormat) }
+        val video = format(C.TRACK_TYPE_VIDEO); val audio = format(C.TRACK_TYPE_AUDIO)
+        return VideoFacts(
+            container = video?.containerMimeType ?: audio?.containerMimeType, // tipo MIME: el nombre depende también de la extensión
+            videoCodec = codecName(video?.sampleMimeType), audioCodec = codecName(audio?.sampleMimeType),
+            fps = video?.frameRate?.takeIf { it > 0 },
+        )
+    }
+
+    private fun explain(e: PlaybackException): String = when (e.errorCode) {
+        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "El archivo ya no está en su sitio. Puede que se haya movido o borrado."
+        PlaybackException.ERROR_CODE_IO_NO_PERMISSION -> DENIED
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED, PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ->
+            "No se reconoce el formato. El archivo puede estar dañado o no ser un video."
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED, PlaybackException.ERROR_CODE_DECODING_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES, PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> UNDECODABLE
+        else -> if (generateSequence<Throwable>(e) { it.cause }.any { it is SecurityException }) DENIED else "No se pudo reproducir el video (código ${e.errorCode})."
+    }
+
+    private companion object {
+        const val DENIED = "Diamond no tiene permiso para abrir este archivo."
+        const val UNDECODABLE = "Este dispositivo no puede decodificar el video."
     }
 
     private suspend fun displayName(uri: Uri): String = withContext(Dispatchers.IO) {

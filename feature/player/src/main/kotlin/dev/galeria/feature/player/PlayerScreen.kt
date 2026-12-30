@@ -203,9 +203,9 @@ fun PlayerScreen(
     val current = videos.firstOrNull { it.uri == playlist.current }
     val repeat by viewModel.repeat.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<Pair<FileDialog, MediaEntry>?>(null) }
-    LaunchedEffect(uri, videos) { if (!viewModel.follow(uri, videos.map { it.uri })) onBack() }
+    LaunchedEffect(uri, videos) { if (!viewModel.follow(uri, videos)) onBack() }
     LaunchedEffect(playlist.current) { ui.scale = 1f; ui.pan = Offset.Zero; ui.touches++ } // el zoom era del video anterior
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { engine.pause() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { engine.pause(); viewModel.savePosition() }
     LaunchedEffect(Unit) { engine.wake() } // al volver de recortar
     ImmersiveBars(activity, visible = ui.controls && !locked)
     PlaybackWindow(activity, keepScreenOn = state.isPlaying)

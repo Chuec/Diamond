@@ -10,6 +10,7 @@ import coil3.gif.GifDecoder
 import coil3.memory.MemoryCache
 import coil3.request.crossfade
 import coil3.video.VideoFrameDecoder
+import dev.galeria.core.model.player.ResumeStore
 import dev.galeria.core.settings.SettingsRepository
 import dev.galeria.feature.files.PinStore
 import dev.galeria.media.image.ImageExporter
@@ -19,6 +20,7 @@ import dev.galeria.media.library.FolderRepository
 import dev.galeria.media.library.MediaRepository
 import dev.galeria.media.library.ThumbnailFetcher
 import dev.galeria.media.video.VideoTrimmer
+import java.io.File
 
 /** Dependencias compartidas. Con este tamaño de proyecto, un contenedor manual basta. */
 class GaleriaApp : Application(), SingletonImageLoader.Factory {
@@ -30,6 +32,7 @@ class GaleriaApp : Application(), SingletonImageLoader.Factory {
     val files by lazy { FileStore(this) }
     val wallpaper by lazy { Wallpaper(this, exporter) }
     val pin by lazy { PinStore(this) }
+    val resume by lazy { ResumeStore(File(filesDir, "posiciones.json")) }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
         .components {
