@@ -190,11 +190,9 @@ Con videos de prueba creados con FFmpeg (90 s, con dos pistas de audio y subtít
 - [x] Vertical y horizontal; pantalla completa con el giro automático apagado: la orientación no cambia.
 - [x] Audio, subtítulos internos y externos, sincronización, A-B, repetición y las tres formas de aspecto.
 - [x] Cierre forzado a mitad: retoma con una diferencia máxima de 6 s.
-- [x] Cierre forzado a mitad: retoma con una diferencia máxima de 6 s.
-- [x] Cierre forzado a mitad: retoma con una diferencia máxima de 6 s.
-- [x] Cierre forzado a mitad: retoma con una diferencia máxima de 6 s.
 - [ ] Video de la zona segura: `posiciones.json` no cambia. Pide un PIN; en la app real no se pudo comprobar, solo con pruebas automáticas.
-- [ ] Volver a la app desde segundo plano, girar durante la reproducción, video dañado y salida.
+- [x] Volver a la app desde segundo plano, video dañado y salida.
+- [ ] Girar durante la reproducción: solo se comprobó en pausa.
 
 ## Fase 5. Cierre
 
