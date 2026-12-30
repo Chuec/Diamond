@@ -171,25 +171,29 @@ assertEquals("AVI", containerName("mp4", "avi")) // la extensión miente
 ### Tarea 8: motor y estado
 **Produce:** `PlaybackState` añade `ready: Boolean`, `facts: VideoFacts?`, `muted: Boolean`. `PlayerEngine.open(uri: String, startMs: Long = 0)`, `retry()`, `setMuted(Boolean)`. `PlayerViewModel(context, media, settingsRepository, resume: ResumeStore)` añade `resumedAt: StateFlow<Long?>`, `restart()`, `dismissResume()`, `setAutoplay(Boolean)`, `savePosition()`. `GaleriaApp` añade `resume`, en `filesDir/posiciones.json`.
 
-- [ ] Datos desde `videoFormat` y `audioFormat` del reproductor; valores ausentes, a `null`.
-- [ ] Errores por código de `PlaybackException`: archivo ausente, sin permiso, decodificación, formato u otro. Se mantienen los reintentos automáticos actuales.
-- [ ] Guardar cada 5 s si `ready`, y al pausar, buscar, cambiar, en `ON_STOP` y en `onCleared` antes de soltar el motor. Las direcciones `file:` (zona segura) nunca se guardan.
-- [ ] `MainActivity`: al esconder, `resume.forget` por cada archivo. Al renombrar, `resume.moved`.
-- [ ] `:app:assembleDebug` y `:core:model:test` pasan. Commit.
+- [x] Datos desde `videoFormat` y `audioFormat` del reproductor; valores ausentes, a `null`.
+- [x] Errores por código de `PlaybackException`: archivo ausente, sin permiso, decodificación, formato u otro. Se mantienen los reintentos automáticos actuales.
+- [x] Guardar cada 5 s si `ready`, y al pausar, buscar, cambiar, en `ON_STOP` y en `onCleared` antes de soltar el motor. Las direcciones `file:` (zona segura) nunca se guardan.
+- [x] `MainActivity`: al esconder, `resume.forget` por cada archivo. Al renombrar, `resume.moved`.
+- [x] `:app:assembleDebug` y `:core:model:test` pasan. Commit.
 
 ### Tarea 9: pantalla
-- [ ] Rehacer `PlayerControls.kt` con las piezas comunes y dos distribuciones: una fila desde 600 dp de ancho y tres filas por debajo. Crear `PlayerPanel.kt`, con alto máximo del 70 % en vertical y a la derecha en horizontal.
-- [ ] `PlayerScreen.kt`: `fullscreen` guardado al recrear la pantalla; `ImmersiveBars(visible = controls && !locked && !fullscreen)`. Ninguna llamada nueva a `requestedOrientation`.
-- [ ] Mantener controles según el diseño, con seguimiento de dedo y cursor sobre las barras. Margen de subtítulos según el alto medido.
-- [ ] Volumen: leer el del sistema mientras se ven los controles; si sube, quitar el silencio.
-- [ ] `:app:assembleDebug` y `:app:lintDebug` sin avisos nuevos. Commit.
+- [x] Rehacer `PlayerControls.kt` con las piezas comunes y dos distribuciones: una fila desde 600 dp de ancho y tres filas por debajo. Crear `PlayerPanel.kt`, con alto máximo del 70 % en vertical y a la derecha en horizontal.
+- [x] `PlayerScreen.kt`: `fullscreen` guardado al recrear la pantalla; `ImmersiveBars(visible = controls && !locked && !fullscreen)`. Ninguna llamada nueva a `requestedOrientation`.
+- [x] Mantener controles según el diseño, con seguimiento de dedo y cursor sobre las barras. Margen de subtítulos según el alto medido.
+- [x] Volumen: leer el del sistema mientras se ven los controles; si sube, quitar el silencio.
+- [x] `:app:assembleDebug` y `:app:lintDebug` sin avisos nuevos. Commit.
 
 ### Tarea 10: comprobación en el emulador `galeria_test`
 Con videos de prueba creados con FFmpeg (90 s, con dos pistas de audio y subtítulos; vertical; dañado) y capturas de cada punto:
-- [ ] Doble toque a cada lado; toque simple; brillo, volumen, búsqueda y zoom con gestos; bloqueo y desbloqueo.
-- [ ] Vertical y horizontal; pantalla completa con el giro automático apagado: la orientación no cambia.
-- [ ] Audio, subtítulos internos y externos, sincronización, A-B, repetición y las tres formas de aspecto.
-- [ ] Cierre forzado a mitad: retoma con una diferencia máxima de 6 s. Video de la zona segura: `posiciones.json` no cambia.
+- [x] Doble toque a cada lado; toque simple; brillo, volumen, búsqueda y zoom con gestos; bloqueo y desbloqueo.
+- [x] Vertical y horizontal; pantalla completa con el giro automático apagado: la orientación no cambia.
+- [x] Audio, subtítulos internos y externos, sincronización, A-B, repetición y las tres formas de aspecto.
+- [x] Cierre forzado a mitad: retoma con una diferencia máxima de 6 s.
+- [x] Cierre forzado a mitad: retoma con una diferencia máxima de 6 s.
+- [x] Cierre forzado a mitad: retoma con una diferencia máxima de 6 s.
+- [x] Cierre forzado a mitad: retoma con una diferencia máxima de 6 s.
+- [ ] Video de la zona segura: `posiciones.json` no cambia. Pide un PIN; en la app real no se pudo comprobar, solo con pruebas automáticas.
 - [ ] Volver a la app desde segundo plano, girar durante la reproducción, video dañado y salida.
 
 ## Fase 5. Cierre
