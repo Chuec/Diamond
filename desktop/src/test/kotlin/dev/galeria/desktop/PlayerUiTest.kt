@@ -186,6 +186,27 @@ class PlayerUiTest : UiHarness() {
         press("Siguiente"); wait("b") { wake(); text("b.mp4") && has("Pausar") }
     }
 
+    /** Como al desconectar y volver a conectar la unidad donde está el video. */
+    @Test fun `reintentar cuando vuelve el archivo sigue donde se quedo`() = app { m ->
+        wait("lista") { m.entries?.size == 3 }
+        val item = m.entries!!.first { it.name == "a.mp4" }; val away = File(temp.root, "desconectado.mp4")
+        m.resume.record(item.id(), 40_000, 90_000)
+        fun saved() = m.resume.startFor(item.id())
+        assertTrue(item.file.renameTo(away))
+        start(m, "a.mp4"); wait("ausente") { has(hasText("ya no está en su sitio", substring = true)) }
+        m.back(); waitForIdle(); assertEquals("salir desde el error conserva la marca", 40_000, saved())
+        start(m, "a.mp4"); wait("ausente otra vez") { has(hasText("ya no está en su sitio", substring = true)) }
+        press("Reintentar"); waitForIdle(); Thread.sleep(500); wait("sigue ausente") { text("No se puede reproducir") }
+        assertEquals("un reintento fallido también", 40_000, saved())
+        assertTrue(away.renameTo(item.file))
+        press("Reintentar"); wait("se reproduce") { wake(); has("Pausar") && !text("No se puede reproducir") && seconds() >= 0 && text("01:30") }
+        assertTrue("sigue en el segundo 40: ${seconds()}", seconds() in 40..46)
+        wait("el aviso dice la verdad") { text("Continúas en 00:40") } // se dibuja un instante después que el tiempo
+        m.back(); wait("galería") { !has("Pausar") }
+        assertTrue("al salir queda guardada: ${saved()}", saved() in 40_000..50_000)
+        start(m, "a.mp4"); wait("y al volver a abrir") { wake(); seconds() in 40..56 }
+    }
+
     @Test fun `todas las opciones estan en el panel y en el clic derecho`() = app { m ->
         playing(m); icon("Pausar")
         val options = listOf("Velocidad", "Subtítulos", "Audio", "Aspecto", "Repetir", "Repetir un tramo: marcar inicio (A)", "Siguiente video automático", "Información", "Copiar para compartir", "Mostrar en su carpeta", "Recortar", "Renombrar", "Borrar")

@@ -61,6 +61,22 @@ class PlayerControllerTest {
         p.until("reproduce") { state.ready && state.playing && state.problem == null }
     }
 
+    @Test fun `reintentar sigue en la ultima posicion real`() = player { p ->
+        val file = File(temp.root, "va y viene.mp4"); val absent: PlayerController.() -> Boolean = { state.problem?.contains("ya no está en su sitio") == true }
+        ui { p.open(file.path, startMs = 3_000) }; p.until("ausente", condition = absent)
+        ui { p.retry() }; p.until("sigue ausente", condition = absent)
+        video.copyTo(file)
+        ui { p.retry() }; p.until("donde se pidió") { if (state.ready) assertTrue("${state.positionMs}", state.positionMs in 2_900..4_000); state.ready }
+        // Si ya se estaba viendo, cuenta el sitio al que se había llegado y no el de apertura.
+        ui { p.pause(); p.seekTo(1_500) }; Thread.sleep(500)
+        // El motor falla a mitad: con un archivo local no se puede provocar desde fuera, así que se le pide abrir otro que no existe.
+        val engine = PlayerController::class.java.getDeclaredField("mpv").apply { isAccessible = true }.get(p) as Mpv
+        engine.command("loadfile", File(temp.root, "no existe.mp4").path); p.until("falla") { state.problem != null && !state.ready }
+        ui { p.retry() }; p.until("donde iba") { if (state.ready) assertTrue("${state.positionMs}", state.positionMs in 1_400..2_500); state.ready }
+        // Y otro video no hereda nada.
+        ui { p.open(video.path) }; p.until("otro") { if (state.ready) assertTrue("${state.positionMs}", state.positionMs < 1_000); state.ready }
+    }
+
     @Test fun `un error anterior no se atribuye al video siguiente`() = player { p ->
         val bad = File(temp.root, "malo.mp4").apply { writeText("nada") }
         repeat(6) { n ->

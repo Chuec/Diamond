@@ -58,6 +58,8 @@ class PlayerController(private val scope: CoroutineScope, volume: Int = 100, sil
     private var poll: Job? = null
     private var opened = 0L
     private var path = ""
+    /** La última posición real o, si aún no la hay, la pedida al abrir. */
+    private var lastMs = 0L
     private var seekedAt = Long.MIN_VALUE / 2
 
     init { if (silent) mpv.set("ao", "null"); mpv.set("volume", volume.toString()) }
@@ -72,6 +74,7 @@ class PlayerController(private val scope: CoroutineScope, volume: Int = 100, sil
     fun open(path: String, paused: Boolean = false, startMs: Long = 0) {
         state = Playback(loading = true)
         this.path = path
+        lastMs = startMs
         repeatBetween(AbLoop())
         opened = System.currentTimeMillis()
         mpv.set("pause", if (paused) "yes" else "no")
@@ -94,6 +97,7 @@ class PlayerController(private val scope: CoroutineScope, volume: Int = 100, sil
                 // Solo para la apertura: si se queda puesto, al repetir el video volvería a este punto y no al principio.
                 if (next.ready && !state.ready) mpv.set("start", "none")
                 val justEnded = next.ended && !state.ended
+                if (state.ready) lastMs = state.positionMs // antes de cambiarlo: un error no trae posición
                 state = next
                 if (justEnded) onEnded?.invoke()
                 delay(100)
@@ -101,8 +105,8 @@ class PlayerController(private val scope: CoroutineScope, volume: Int = 100, sil
         }
     }
 
-    /** Intenta abrir de nuevo el mismo archivo. */
-    fun retry() = open(path)
+    /** Intenta abrir de nuevo el mismo archivo, donde iba. */
+    fun retry() = open(path, startMs = if (state.ready) state.positionMs else lastMs)
 
     private fun read(path: String): Playback {
         fun seconds(name: String) = ((mpv.get(name)?.toDoubleOrNull() ?: 0.0) * 1000).toLong()
