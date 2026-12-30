@@ -81,6 +81,7 @@ class PlayerController(private val scope: CoroutineScope, volume: Int = 100, sil
         mpv.set("sub-delay", "0")
         mpv.set("start", String.format(Locale.ROOT, "%.3f", startMs / 1000.0))
         mpv.load(path)
+        if (!paused) mpv.set("pause", "no") // el anterior, al terminar, pudo ponerse en pausa solo justo antes de cargar este
         poll?.cancel()
         poll = scope.launch(Dispatchers.Main) { // como los fotogramas: [open] y [seekTo] no deben cruzarse con esto
             while (isActive) {

@@ -23,6 +23,9 @@ class PlayerUiTest : UiHarness() {
         File(vids, "c.mp4").writeText("esto no es un video ".repeat(100))
     }
 
+    private var side = 0
+    /** Va casi al final y espera a que se reproduzca [uri] desde el principio. No usa [wake], que en una prueba larga saca el ratón de la ventana. */
+    private fun SkikoComposeUiTest.reaches(what: String, m: AppModel, uri: String) { seek(88.5f / 90); wait(what) { side = 1 - side; point(300f + side, 300f); (m.screen as Screen.Viewing).uri == uri && has("Pausar") && seconds() in 1..20 } }
     private fun MediaEntry.id() = VideoId(uri, sizeBytes, modifiedSeconds)
     private fun SkikoComposeUiTest.has(label: String) = has(hasContentDescription(label))
     private fun SkikoComposeUiTest.text(t: String) = has(hasText(t))
@@ -92,6 +95,34 @@ class PlayerUiTest : UiHarness() {
         wait("termina") { has("Reproducir") && seconds() in 89..90 }
         Thread.sleep(500); waitForIdle(); assertTrue("se queda en b", (m.screen as Screen.Viewing).uri.endsWith("b.mp4"))
         keys { pressKey(Key.Spacebar) }; wait("vuelve a empezar") { wake(); has("Pausar") && seconds() in 0..10 }
+    }
+
+    @Test fun `pausar el siguiente automatico se respeta`() = app { m ->
+        playing(m); seek(88.5f / 90); wait("pasa a b") { (m.screen as Screen.Viewing).uri.endsWith("b.mp4") }
+        wait("b se reproduce") { wake(); has("Pausar") && seconds() in 1..20 }
+        keys { pressKey(Key.Spacebar) }; wait("en pausa") { has("Reproducir") }; Thread.sleep(300); waitForIdle(); val at = seconds()
+        Thread.sleep(1_500); waitForIdle(); assertTrue(has("Reproducir")); assertEquals(at, seconds())
+        assertTrue((m.screen as Screen.Viewing).uri.endsWith("b.mp4"))
+    }
+
+    @Test fun `repetir el video o la lista sigue sin pararse`() = app { m ->
+        wait("lista") { m.entries?.size == 3 }
+        val (a, b) = m.entries!!.sortedBy { it.name }
+        fun again(what: String, uri: String) = reaches(what, m, uri)
+        m.update { it.copy(player = it.player.copy(autoplayNext = false)) } // repetir manda aunque esté desactivado
+        m.open(a, listOf(a, b)); wait("a") { wake(); has("Pausar") && text("01:30") && seconds() in 1..89 }
+        icon("Configuración"); option("Repetir"); assertTrue(text("Este video")); keys { pressKey(Key.Escape) }
+        repeat(3) { again("a otra vez", a.uri) }
+        icon("Configuración"); option("Repetir"); assertTrue(text("Toda la lista")); keys { pressKey(Key.Escape) }
+        repeat(2) { again("b", b.uri); again("vuelve a a", a.uri) }
+    }
+
+    @Test fun `repetir una lista de un solo video lo vuelve a empezar`() = app { m ->
+        wait("lista") { m.entries?.size == 3 }
+        val a = m.entries!!.first { it.name == "a.mp4" }
+        m.open(a, listOf(a)); wait("a") { wake(); has("Pausar") && text("01:30") && seconds() in 1..89 }
+        icon("Configuración"); repeat(2) { option("Repetir") }; assertTrue(text("Toda la lista")); keys { pressKey(Key.Escape) }
+        repeat(4) { reaches("a otra vez", m, a.uri) }
     }
 
     /** Dos motores tienen el archivo abierto: los dos deben soltarlo. */

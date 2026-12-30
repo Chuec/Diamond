@@ -116,6 +116,41 @@ class PlayerControllerTest {
         }
     }
 
+    /**
+     * Al llegar al final, el motor se pone solo en pausa, una décima después de avisar. Si lo hace entre que se quita la pausa y se carga
+     * el archivo, el siguiente nacería parado. Aquí se retiene la carga hasta que ocurre, en vez de esperar a que coincida.
+     */
+    private fun PlayerController.openWhileEnginePauses(next: File, then: PlayerController.() -> Unit = {}) {
+        fun field(owner: Any, name: String) = owner.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(owner)
+        fun soon(what: String, condition: () -> Boolean) { val limit = System.currentTimeMillis() + 5_000; while (!condition()) { if (System.currentTimeMillis() > limit) fail(what); Thread.sleep(1) } }
+        val engine = field(this, "mpv") as Mpv; val window = ui { Thread.currentThread() }
+        ui { open(video.path, startMs = 5_500) }; until("termina") { state.ended }
+        synchronized(field(engine, "events")) { // la carga lo necesita para empezar
+            SwingUtilities.invokeLater { open(next.path); then() }
+            soon("la carga no llegó a esperar") { window.state == Thread.State.BLOCKED && window.stackTrace.any { it.className == Mpv::class.java.name && it.methodName == "load" } }
+            soon("el motor no se pausó") { engine.get("pause") == "yes" }
+        }
+        until("abre el siguiente") { state.ready && !state.loading && state.durationMs > 0 }
+    }
+
+    @Test fun `el siguiente se reproduce aunque el motor se pause al terminar`() = player { p ->
+        val next = video.copyTo(File(temp.root, "siguiente.mp4"))
+        repeat(5) { p.openWhileEnginePauses(next); p.until("avanza solo", 3_000) { state.playing && state.positionMs in 300..3_000 } }
+    }
+
+    @Test fun `abrir el siguiente no quita una pausa pedida`() = player { p ->
+        val next = video.copyTo(File(temp.root, "otro siguiente.mp4"))
+        fun stays(what: String) { val at = ui { p.state.positionMs }; Thread.sleep(800); ui { assertFalse(what, p.state.playing); assertEquals(what, at, p.state.positionMs) } }
+        // En el mismo instante en que se abre, antes de que cargue.
+        p.openWhileEnginePauses(next) { pause() }; stays("al abrirse")
+        // Ya en marcha.
+        p.openWhileEnginePauses(next); p.until("en marcha") { state.playing && state.positionMs > 300 }
+        ui { p.pause() }; p.until("en pausa") { !state.playing }; Thread.sleep(150); stays("en marcha")
+        // Y lo que se pide abrir en pausa, como en el recortador, sigue en pausa.
+        ui { p.open(video.path, startMs = 5_500) }; p.until("termina") { state.ended }
+        ui { p.open(next.path, paused = true) }; p.until("listo") { state.ready && !state.loading && state.positionMs < 1_000 }; stays("pedido en pausa")
+    }
+
     /** Una lectura en curso no debe devolver el sitio viejo y desviar el salto siguiente. */
     @Test fun `los saltos seguidos se suman`() = player { p ->
         ui { p.open(video.path, paused = true) }; p.until("listo") { state.ready }
