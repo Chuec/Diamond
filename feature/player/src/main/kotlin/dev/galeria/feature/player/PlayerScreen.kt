@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
@@ -262,6 +263,8 @@ fun PlayerScreen(
     }
 
     var barHeight by remember { mutableIntStateOf(0) }
+    /** Volumen, aviso de retomar y tramo, que van encima de la barra. */
+    var extrasHeight by remember { mutableIntStateOf(0) }
     /** Lo que tapa el panel por abajo, en vertical; en horizontal va a un lado. */
     var panelHeight by remember { mutableIntStateOf(0) }
     /** El panel ocupa el sitio de los controles: debajo se transparentarían. */
@@ -270,7 +273,14 @@ fun PlayerScreen(
         // Las medidas que declara el archivo llegan antes que el primer fotograma: sin ellas se vería estirado un instante.
         val declared = state.facts?.let { f -> f.width?.let { w -> f.height?.let { h -> w.toFloat() / h } } } ?: 0f
         VideoSurface(engine, if (state.videoAspect > 0) state.videoAspect else declared, state.videoHeight, ui)
-        Subtitles(state.cues, settings.player.subtitles, if (bars) barHeight else if (tab != null && !locked) panelHeight else 0)
+        val covered = when {
+            locked -> 0
+            tab != null -> panelHeight
+            extrasHeight > 0 -> barHeight + extrasHeight
+            bars -> barHeight
+            else -> 0
+        }
+        Subtitles(state.cues, settings.player.subtitles, covered)
         if (!locked) Box(Modifier.fillMaxSize().playerGestures(ui))
 
         // Siempre oscuro: va sobre el video.
@@ -300,7 +310,7 @@ fun PlayerScreen(
                 val bar = with(LocalDensity.current) { barHeight.toDp() }
                 Column(
                     Modifier.align(Alignment.BottomCenter).padding(bottom = bar).windowInsetsPadding(playerInsets(fullscreen).only(WindowInsetsSides.Horizontal))
-                        .padding(horizontal = BAR_MARGIN).widthIn(max = BAR_WIDTH).fillMaxWidth(),
+                        .padding(horizontal = BAR_MARGIN).widthIn(max = BAR_WIDTH).fillMaxWidth().onSizeChanged { extrasHeight = it.height },
                     Arrangement.spacedBy(8.dp),
                 ) {
                     val used = Modifier.watched { ui.inUse = it }
