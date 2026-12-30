@@ -45,7 +45,7 @@ abstract class UiHarness {
     /** Archivos de la prueba. */
     protected open suspend fun samples(pics: File, vids: File) {
         for ((i, c) in listOf("orange", "teal", "purple").withIndex())
-            Ffmpeg.run(listOf("-f", "lavfi", "-i", "gradients=size=900x600:c0=$c:c1=white:x0=0:y0=0:x1=900:y1=600", "-frames:v", "1", File(pics, "foto ${i + 1}.jpg").path))
+            Ffmpeg.run(listOf("-f", "lavfi", "-i", "gradients=size=900x600:c0=$c:c1=white:x0=0:y0=0:x1=900:y1=600:seed=7", "-frames:v", "1", File(pics, "foto ${i + 1}.jpg").path))
         for (i in 1..2) Ffmpeg.run(listOf("-f", "lavfi", "-i", "testsrc=size=640x360:rate=30:duration=20", "-f", "lavfi", "-i", "sine=440:duration=20", "-pix_fmt", "yuv420p", File(vids, "video $i.mp4").path))
     }
 

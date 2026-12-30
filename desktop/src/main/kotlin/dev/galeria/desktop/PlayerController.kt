@@ -88,8 +88,6 @@ class PlayerController(private val scope: CoroutineScope, volume: Int = 100, sil
                         !state.ready && it.loading -> it.copy(ready = false)
                         // Tras un salto manda el destino hasta que el motor llegue: si no, dos saltos seguidos partirían del sitio viejo.
                         state.ready && it.ready && (it.loading || asked < seekedAt + SEEK_SETTLES_NS) -> it.copy(positionMs = state.positionMs, ended = false)
-                        // Con un tramo marcado, «terminado» es haber llegado a B, no al final del archivo.
-                        it.ended && loop.isActive -> it.copy(ended = false)
                         else -> it
                     }
                 }
@@ -157,9 +155,12 @@ class PlayerController(private val scope: CoroutineScope, volume: Int = 100, sil
 
     fun resize(w: Int, h: Int) = mpv.resize(w, h)
 
+    /** Parado en B, el motor se da por terminado aunque quede video. El recortador cuenta con ese aviso para enseñar el tramo. */
+    val atLoopEnd get() = loop.isActive && state.ended && state.positionMs <= loop.b!! + 100
+
     fun play() {
         val b = loop.b
-        if (state.ended) seekTo(0) else if (loop.isActive && b != null && state.positionMs in b - 100..b + 100) seekTo(loop.a!!) // parado en B, el motor no vuelve solo
+        if (state.ended && !atLoopEnd) seekTo(0) else if (loop.isActive && b != null && state.positionMs in b - 100..b + 100) seekTo(loop.a!!) // parado en B, el motor no vuelve solo
         mpv.set("pause", "no")
     }
     fun pause() { mpv.set("pause", "yes") }

@@ -117,6 +117,20 @@ class PlayerUiTest : UiHarness() {
         shot("reproductor-11-estrecho"); icon("Configuración"); option("Información"); wait("datos") { text("H.264") }
     }
 
+    @Test fun `marcar un tramo en pausa no pasa al siguiente video`() = app { m ->
+        val item = playing(m); icon("Pausar"); wait("en pausa") { has("Reproducir") }
+        for (start in listOf(10, 30, 50, 70)) {
+            seek(start / 90f); icon("Configuración"); option("Repetir un tramo: marcar inicio (A)"); keys { pressKey(Key.Escape) }
+            keys { pressKey(Key.DirectionRight) }; press("Marcar B"); Thread.sleep(700); waitForIdle()
+            assertEquals(item.uri, (m.screen as Screen.Viewing).uri); assertTrue("en B, o un fotograma antes: ${seconds()}", seconds() in start + 4..start + 5)
+            keys { pressKey(Key.Spacebar) }; wait("repite desde A") { wake(); seconds() in start..start + 2 }
+            icon("Pausar"); wait("en pausa") { has("Reproducir") }; press("Quitar A-B")
+        }
+        seek(20f / 90); icon("Configuración"); option("Repetir un tramo: marcar inicio (A)"); keys { pressKey(Key.Escape) }
+        keys { pressKey(Key.DirectionRight) }; press("Marcar B"); Thread.sleep(700); waitForIdle(); m.back(); wait("galería") { !has("Reproducir") }
+        assertEquals("se guarda B, no el final", 25.0, m.resume.startFor(item.id()) / 1000.0, 1.5)
+    }
+
     @Test fun `atajos de teclado`() = app { m ->
         playing(m); icon("Pausar"); wait("en pausa") { has("Reproducir") }
         seek(30f / 90); wait("30 s") { seconds() == 30 }

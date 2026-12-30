@@ -57,7 +57,7 @@
 - `PlaybackSpeed.shortcuts = [0.5, 0.75, 1, 1.25, 1.5, 2]`
 - `data class VolumeLevel(val level: Int = 100, val last: Int = 100)` con `changed(v: Int)`, `settled()`, `toggled()`
 
-- [ ] Pruebas que fallan, en `AppSettingsTest`, `PlayerLogicTest` y `VolumeLevelTest`:
+- [x] Pruebas que fallan, en `AppSettingsTest`, `PlayerLogicTest` y `VolumeLevelTest`:
 
 ```kotlin
 assertEquals(5, AppSettings().player.doubleTapSeconds)
@@ -71,8 +71,8 @@ assertEquals(35, VolumeLevel(35, 35).toggled().toggled().level)
 assertEquals(70, VolumeLevel(70, 70).changed(30).changed(3).changed(0).settled().toggled().level) // arrastre
 assertEquals(100, VolumeLevel(0, 0).toggled().level) // ajustes antiguos guardados en silencio
 ```
-- [ ] Implementar. `changed` limita a 0..100 y no toca `last`; `settled` copia `level` a `last` si es mayor que 0.
-- [ ] `gradlew :core:model:test` pasa. Actualizar `docs/settings.example.json` con `autoplayNext`. Commit.
+- [x] Implementar. `changed` limita a 0..100 y no toca `last`; `settled` copia `level` a `last` si es mayor que 0.
+- [x] `gradlew :core:model:test` pasa. Actualizar `docs/settings.example.json` con `autoplayNext`. Commit.
 
 ### Tarea 2: posiciones guardadas
 **Produce:** `data class VideoId(key: String, sizeBytes: Long = 0, modifiedSeconds: Long = 0)`, donde 0 es «desconocido», y
@@ -80,7 +80,7 @@ assertEquals(100, VolumeLevel(0, 0).toggled().level) // ajustes antiguos guardad
 `startFor(video: VideoId): Long` (0 si no hay), `record(video: VideoId, positionMs: Long, durationMs: Long)`, `forget(key)`, `moved(old, new)`.
 El orden de la lista guardada indica la antigüedad: no hace falta guardar la hora.
 
-- [ ] `ResumeStoreTest`, que falla:
+- [x] `ResumeStoreTest`, que falla:
 
 ```kotlin
 // s = ResumeStore(archivo); a = VideoId("a", 9, 50); 600_000 ms de duración salvo que se indique
@@ -95,14 +95,14 @@ s.record(c, 30_000, 59_000);  assertEquals(0, s.startFor(c))    // video corto
 s.record(d, 46_000, 60_000);  assertEquals(0, s.startFor(d))    // quedan menos de 15 s
 ```
   Más: `moved` conserva la posición; `forget` la borra; con `limit = 2` sale la más antigua; un archivo con `{roto` empieza vacío y vuelve a guardar; no quedan archivos `.part`.
-- [ ] Implementar: JSON, escritura en `.part` con `fsync` y sustitución atómica (`Files.move`; disponible desde Android 8, el mínimo de la app).
-- [ ] Prueba pasa. Commit.
+- [x] Implementar: JSON, escritura en `.part` con `fsync` y sustitución atómica (`Files.move`; disponible desde Android 8, el mínimo de la app).
+- [x] Prueba pasa. Commit.
 
 ### Tarea 3: aspecto y datos técnicos
 **Produce:** `enum class AspectMode { FIT, ORIGINAL, FILL }`; `fittedHeight(mode, aspect: Float, videoHeight: Int, areaW: Float, areaH: Float): Float`; `codecName(id: String?): String?`; `containerName(extension: String, detected: String?): String?`; `formatFps(fps: Float?): String?`;
 `data class VideoFacts(name, width, height, container, videoCodec, audioCodec, fps, durationMs, sizeBytes)`, con lo desconocido a `null`.
 
-- [ ] `VideoFactsTest`, que falla:
+- [x] `VideoFactsTest`, que falla:
 
 ```kotlin
 assertEquals(450f, fittedHeight(AspectMode.FIT, 16 / 9f, 360, 800f, 800f), 0.5f)
@@ -116,7 +116,7 @@ assertEquals("23.976 fps", formatFps(23.976f)); assertEquals("30 fps", formatFps
 assertEquals("MP4", containerName("mp4", "mov,mp4,m4a")); assertEquals("MKV", containerName("mkv", "matroska,webm"))
 assertEquals("AVI", containerName("mp4", "avi")) // la extensión miente
 ```
-- [ ] Implementar y comprobar. Commit. Cierre de fase: todo en paralelo.
+- [x] Implementar y comprobar. Commit. Cierre de fase: todo en paralelo.
 
 ## Fase 2. Piezas visuales
 
@@ -130,8 +130,8 @@ assertEquals("AVI", containerName("mp4", "avi")) // la extensión miente
 - `ResumeNotice(positionMs, onContinue, onRestart)`, `ErrorCard(message, onRetry, onNext: (() -> Unit)?, onBack)`, `LoadingRing(active: Boolean)` (espera 400 ms).
 - `FactRows(facts: VideoFacts)`: omite los nulos.
 
-- [ ] `PlayerPartsTest` en `desktop/src/test`, que falla: `FactRows` sin fps no muestra «Fotogramas»; `ErrorCard` con `onNext = null` no muestra «Siguiente»; arrastrar la barra a la mitad de 100 s llama a `onDrop` con 50 s ± 1 s; con duración 0 no llama a nada.
-- [ ] Implementar; las pruebas pasan; `:app:assembleDebug` compila las mismas piezas. Commit.
+- [x] `PlayerPartsTest` en `desktop/src/test`, que falla: `FactRows` sin fps no muestra «Fotogramas»; `ErrorCard` con `onNext = null` no muestra «Siguiente»; arrastrar la barra a la mitad de 100 s llama a `onDrop` con 50 s ± 1 s; con duración 0 no llama a nada.
+- [x] Implementar; las pruebas pasan; `:app:assembleDebug` compila las mismas piezas. Commit.
 
 ## Fase 3. Windows
 
@@ -140,13 +140,13 @@ assertEquals("AVI", containerName("mp4", "avi")) // la extensión miente
 - [x] `UiTest.videos` comprueba que el reproductor se abrió y repite el doble clic si la galería solo seleccionó. La galería no se toca.
 **Produce:** `Playback` añade `loading: Boolean`, `ready: Boolean`, `facts: VideoFacts?`. `PlayerController` añade `volumeLevel: VolumeLevel`, `toggleMute()`, `settleVolume()`, `setAspect(AspectMode)`, `retry()`. `DesktopConfig` añade `lastVolume: Int = 100`; `volume` sigue siendo el nivel actual, así el recorte se comporta igual. `AppModel` añade `resume: ResumeStore`.
 
-- [ ] Pruebas que fallan, en `EngineTest`: un `.mp4` que es texto da «formato no reconocido» en menos de 2 s; una ruta inexistente da «ya no está en su sitio»; `retry()` tras restaurar el archivo reproduce; los datos de la muestra son 640 × 360, H.264, AAC, 30 fps y MP4; `ready` es falso hasta tener posición; silenciar en 35 y volver deja 35.
-- [ ] `Mpv.kt`: leer los avisos del motor con `mpv_wait_event(ctx, 0.0)` desde el sondeo actual, sincronizado y vaciado antes de cada `loadfile`. Fin de archivo con motivo 4 = error: −17 formato, −16 sin pista, −13 no se pudo abrir.
-- [ ] `PlayerController.kt`: `loading` = `seeking`, `paused-for-cache` o sin imagen todavía; `ready` = `time-pos` existe. Aspecto: `video-unscaled=downscale-big` (Original), `panscan=1` (Llenar). `raiseSubtitles` recibe la fracción que ocupa la barra. Datos: `file-format`, `track-list/codec`, `container-fps` y, si falta, `estimated-vf-fps`.
-- [ ] `AppModel.rename` llama a `resume.moved`. Pruebas pasan, incluidas las de recorte. Commit.
+- [x] Pruebas que fallan, en `EngineTest`: un `.mp4` que es texto da «formato no reconocido» en menos de 2 s; una ruta inexistente da «ya no está en su sitio»; `retry()` tras restaurar el archivo reproduce; los datos de la muestra son 640 × 360, H.264, AAC, 30 fps y MP4; `ready` es falso hasta tener posición; silenciar en 35 y volver deja 35.
+- [x] `Mpv.kt`: leer los avisos del motor con `mpv_wait_event(ctx, 0.0)` desde el sondeo actual, sincronizado y vaciado antes de cada `loadfile`. Fin de archivo con motivo 4 = error: −17 formato, −16 sin pista, −13 no se pudo abrir.
+- [x] `PlayerController.kt`: `loading` = `seeking`, `paused-for-cache` o sin imagen todavía; `ready` = `time-pos` existe. Aspecto: `video-unscaled=downscale-big` (Original), `panscan=1` (Llenar). `raiseSubtitles` recibe la fracción que ocupa la barra. Datos: `file-format`, `track-list/codec`, `container-fps` y, si falta, `estimated-vf-fps`.
+- [x] `AppModel.rename` llama a `resume.moved`. Pruebas pasan, incluidas las de recorte. Commit.
 
 ### Tarea 6: pantalla
-- [ ] Crear `PlayerUiTest` (reutiliza la preparación de `UiTest`, movida a una clase base sin cambiar sus pruebas), con pruebas que fallan. Usa un video de 90 s:
+- [x] Crear `PlayerUiTest` (reutiliza la preparación de `UiTest`, movida a una clase base sin cambiar sus pruebas), con pruebas que fallan. Usa un video de 90 s:
   - cursor quieto 4 s sobre la barra: «Pausar» sigue visible; en el centro 4 s: desaparece;
   - panel abierto 4 s: sigue visible;
   - pausar en 0:20, salir y volver: aparece «Continúas en 00:20»; «Empezar de nuevo» lleva a 00:00;
@@ -154,17 +154,17 @@ assertEquals("AVI", containerName("mp4", "avi")) // la extensión miente
   - M dos veces conserva el volumen; flechas saltan lo configurado; F, Esc, arriba y abajo responden;
   - un archivo dañado muestra «Reintentar» y «Siguiente»;
   - todas las opciones del menú actual existen en ⚙ y en el clic derecho.
-- [ ] Reescribir `PlayerUi.kt` con las piezas de la tarea 4 y crear `PlayerPanel.kt` con páginas Velocidad, Subtítulos, Audio, Aspecto e Información.
-- [ ] Guardar posición cada 5 s si `ready`, y al pausar, buscar, cambiar, soltar el archivo y salir (al salir, de forma síncrona).
-- [ ] En `UiTest.videos`, cambiar solo «Más opciones» por «Configuración» dentro del reproductor. Pruebas pasan. Commit.
+- [x] Reescribir `PlayerUi.kt` con las piezas de la tarea 4 y crear `PlayerPanel.kt` con páginas Velocidad, Subtítulos, Audio, Aspecto e Información.
+- [x] Guardar posición cada 5 s si `ready`, y al pausar, buscar, cambiar, soltar el archivo y salir (al salir, de forma síncrona).
+- [x] En `UiTest.videos`, cambiar solo «Más opciones» por «Configuración» dentro del reproductor. Pruebas pasan. Commit.
 
 ### Tarea 7: miniatura al buscar
 **Produce:** `class SeekPreview(scope: CoroutineScope) : AutoCloseable` con `var frame: Image?`, `fun show(path: String, ms: Long, aspect: Float)`, `suspend fun unload()`.
 
-- [ ] Pruebas que fallan: pedir 1 s y luego 5 s da imágenes distintas; tras `unload()` el archivo se puede renombrar; diez peticiones seguidas terminan en la última; se cierra tras 10 s sin uso.
-- [ ] Implementar con otro `Mpv` (`aid=no`, `sid=no`, `pause=yes`), salto a fotograma clave, una petición en curso y solo la última pendiente. Máximo 240 × 160. `app.releaseFile` suelta los dos motores.
-- [ ] En `PlayerUiTest`: borrar con la miniatura visible lleva el archivo a la papelera.
-- [ ] Cierre de fase: todo en paralelo, abrir la app con `GALERIA_HOME` en una carpeta temporal y revisar a 640 × 480, 1280 × 820 y pantalla completa. Medir CPU y memoria antes y después con el mismo video. Commit.
+- [x] Pruebas que fallan: pedir 1 s y luego 5 s da imágenes distintas; tras `unload()` el archivo se puede renombrar; diez peticiones seguidas terminan en la última; se cierra tras 10 s sin uso.
+- [x] Implementar con otro `Mpv` (`aid=no`, `sid=no`, `pause=yes`), salto a fotograma clave, una petición en curso y solo la última pendiente. Máximo 240 × 160. `app.releaseFile` suelta los dos motores.
+- [x] En `PlayerUiTest`: borrar con la miniatura visible lleva el archivo a la papelera.
+- [x] Cierre de fase: todo en paralelo, abrir la app con `GALERIA_HOME` en una carpeta temporal y revisar a 640 × 480, 1280 × 820 y pantalla completa. Medir CPU y memoria antes y después con el mismo video. Commit.
 
 ## Fase 4. Android
 

@@ -125,7 +125,7 @@ fun PlayerScreen(app: AppModel, item: MediaEntry, keys: Keys, fullscreen: Boolea
         val video = loaded ?: return null
         val now = player.state
         if (!now.ready) return null
-        return { app.resume.record(VideoId(video.uri, video.sizeBytes, video.modifiedSeconds), if (now.ended) now.durationMs else now.positionMs, now.durationMs) }
+        return { app.resume.record(VideoId(video.uri, video.sizeBytes, video.modifiedSeconds), if (now.ended && !player.atLoopEnd) now.durationMs else now.positionMs, now.durationMs) }
     }
     suspend fun save() { mark()?.let { withContext(Dispatchers.IO) { it() } } }
     fun seekTo(ms: Long) { player.seekTo(ms); jumps++ }
@@ -167,7 +167,7 @@ fun PlayerScreen(app: AppModel, item: MediaEntry, keys: Keys, fullscreen: Boolea
     LaunchedEffect(app.settings.player.subtitles) { player.style(app.settings.player.subtitles) }
     SideEffect {
         player.onEnded = {
-            indexAfterEnd(index, videos.size, repeat, app.settings.player.autoplayNext)?.let { next -> if (next == index) { player.seekTo(0); player.play() } else app.show(videos[next]) }
+            if (!player.atLoopEnd) indexAfterEnd(index, videos.size, repeat, app.settings.player.autoplayNext)?.let { next -> if (next == index) { player.seekTo(0); player.play() } else app.show(videos[next]) }
         }
     }
 
