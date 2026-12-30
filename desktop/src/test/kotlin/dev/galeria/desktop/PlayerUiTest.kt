@@ -3,6 +3,8 @@ package dev.galeria.desktop
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import dev.galeria.core.model.MediaEntry
 import dev.galeria.core.model.player.VideoId
@@ -88,6 +90,31 @@ class PlayerUiTest : UiHarness() {
         wait("termina") { has("Reproducir") && seconds() in 89..90 }
         Thread.sleep(500); waitForIdle(); assertTrue("se queda en b", (m.screen as Screen.Viewing).uri.endsWith("b.mp4"))
         keys { pressKey(Key.Spacebar) }; wait("vuelve a empezar") { wake(); has("Pausar") && seconds() in 0..10 }
+    }
+
+    /** Dos motores tienen el archivo abierto: los dos deben soltarlo. */
+    @Test fun `la miniatura sale al señalar y no impide borrar`() = app { m ->
+        val item = playing(m); icon("Pausar"); wait("en pausa") { has("Reproducir") }
+        val bar = onNodeWithContentDescription("Progreso").fetchSemanticsNode().boundsInRoot
+        fun height() = onAllNodes(hasText("01:00")).fetchSemanticsNodes().size
+        point(bar.left + 8 + (bar.width - 16) * 2 / 3, bar.center.y); wait("tiempo señalado") { height() == 1 }
+        wait("imagen") { has("Vista previa") }; shot("reproductor-10-miniatura")
+        keys { pressKey(Key.Delete) }; wait("en la papelera") { m.busy == null && !item.file.exists() }
+        wait("sigue con b") { wake(); text("b.mp4") && has("Pausar") }
+    }
+
+    @Test fun `en ventanas pequeñas los botones no se pisan`() = app { m ->
+        playing(m); icon("Pausar"); wait("en pausa") { has("Reproducir") }
+        for (width in listOf(1200, 760, 640, 560, 559, 412)) {
+            space = DpSize(width.dp, 420.dp); waitForIdle()
+            val boxes = listOf("Silenciar", "Video anterior", "Retroceder 5 segundos", "Reproducir", "Avanzar 5 segundos", "Video siguiente", "Configuración", "Pantalla completa")
+                .associateWith { onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot }
+            for ((a, x) in boxes) {
+                assertTrue("$a se sale a $width dp: $x", x.left >= 0 && x.right <= width && x.bottom <= 420)
+                for ((b, y) in boxes) if (a != b) assertFalse("$a pisa a $b a $width dp", x.overlaps(y))
+            }
+        }
+        shot("reproductor-11-estrecho"); icon("Configuración"); option("Información"); wait("datos") { text("H.264") }
     }
 
     @Test fun `atajos de teclado`() = app { m ->

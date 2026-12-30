@@ -17,6 +17,8 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.galeria.core.designsystem.*
@@ -59,6 +61,16 @@ fun VideoSurface(player: PlayerController, modifier: Modifier) = Canvas(modifier
     drawIntoCanvas { it.nativeCanvas.drawImageRect(image, SkRect.makeWH(image.width.toFloat(), image.height.toFloat()), fitted(image.width, image.height, size.width, size.height), null) }
 }
 
+/** El fotograma se lee aquí y al dibujar, nunca se guarda: el anterior se cierra en cuanto llega otro. */
+@Composable
+private fun PreviewImage(preview: SeekPreview) {
+    val now = preview.frame ?: return
+    Canvas(Modifier.size(now.width.dp, now.height.dp).semantics { contentDescription = "Vista previa" }) {
+        val image = preview.frame ?: return@Canvas
+        drawIntoCanvas { it.nativeCanvas.drawImageRect(image, SkRect.makeWH(image.width.toFloat(), image.height.toFloat()), SkRect.makeWH(size.width, size.height), null) }
+    }
+}
+
 private val appear = fadeIn(tween(160))
 private val vanish = fadeOut(tween(220))
 
@@ -78,6 +90,7 @@ fun PlayerScreen(app: AppModel, item: MediaEntry, keys: Keys, fullscreen: Boolea
     val scope = rememberCoroutineScope()
     val created = remember { runCatching { PlayerController(scope, app.config.volume, silentPlayback, app.config.lastVolume) } }
     val player = created.getOrNull() ?: return Note(created.exceptionOrNull()?.message ?: "No se pudo iniciar el reproductor")
+    val preview = remember { SeekPreview(scope) }
     val videos = app.queue.filter { it.isVideo }
     val index = videos.indexOfFirst { it.uri == item.uri }
     val state = player.state
@@ -118,17 +131,22 @@ fun PlayerScreen(app: AppModel, item: MediaEntry, keys: Keys, fullscreen: Boolea
     fun seekTo(ms: Long) { player.seekTo(ms); jumps++ }
     fun seekBy(seconds: Int) = seekTo(player.state.positionMs + seconds * 1000L)
 
+    /** Con una operación de archivo en marcha no se abre: impediría moverlo. */
+    fun peek(ms: Long) { if (app.busy == null && state.ready) preview.show(item.uri, ms, if (state.height > 0) state.width.toFloat() / state.height else 0f) }
+
     DisposableEffect(player) {
         val release: suspend () -> Unit = {
             save()
             released = loaded?.let { it.uri to player.state.positionMs }
             loaded = null
+            preview.unload()
             player.unload()
         }
         app.releaseFile = release
         onDispose {
             if (app.releaseFile === release) app.releaseFile = null
             mark()?.invoke() // se espera a que quede escrito: la app puede estar cerrándose
+            preview.close()
             player.close()
         }
     }
@@ -214,6 +232,7 @@ fun PlayerScreen(app: AppModel, item: MediaEntry, keys: Keys, fullscreen: Boolea
                 .onPointerEvent(PointerEventType.Scroll) { e -> if (tab == null && menuAt == null) { player.changeVolume(player.volume - (e.changes.first().scrollDelta.y * 5).toInt()); touched() } },
         ) {
             val wide = maxWidth >= 760.dp
+            val narrow = maxWidth < 560.dp // no caben todos los botones en una fila
             val area = maxHeight
             val density = LocalDensity.current
             val barSpace = with(density) { barHeight.toDp() } + BAR_MARGIN
@@ -241,24 +260,25 @@ fun PlayerScreen(app: AppModel, item: MediaEntry, keys: Keys, fullscreen: Boolea
                             PlayerTime(state.positionMs)
                             CinemaSeekBar(
                                 state.positionMs, state.durationMs, player.loop.a, player.loop.b,
-                                onDrag = { player.seekTo(it, exact = false); touched() }, onDrop = { seekTo(it); touched() }, onHover = {}, Modifier.weight(1f),
-                            ) { ms -> SeekBubble(ms) }
+                                onDrag = { player.seekTo(it, exact = false); peek(it); touched() }, onDrop = { seekTo(it); touched() }, onHover = { at -> if (at != null) peek(at) }, Modifier.weight(1f),
+                            ) { ms -> SeekBubble(ms, if (preview.frame == null) null else ({ PreviewImage(preview) })) }
                             PlayerTime(state.durationMs)
                         }
                         Box(Modifier.fillMaxWidth()) {
-                            Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
+                            val sides = Modifier.padding(top = if (narrow) 56.dp else 0.dp) // el alto del botón de reproducir
+                            Row(sides.align(if (narrow) Alignment.TopStart else Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
                                 val muted = player.volume == 0
                                 Hinted(if (muted) "Activar sonido  ·  M" else "Silenciar  ·  M") { CinemaButton(if (muted) Symbols.VolumeOff else Symbols.VolumeUp, if (muted) "Activar sonido" else "Silenciar", onClick = player::toggleMute) }
                                 if (wide) CinemaSlider(player.volume / 100f, "Volumen", { player.dragVolume((it * 100).roundToInt()); touched() }, player::settleVolume, Modifier.width(110.dp))
                             }
-                            Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                            Row(Modifier.align(if (narrow) Alignment.TopCenter else Alignment.Center), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                                 Hinted("Video anterior  ·  P") { CinemaButton(Symbols.SkipPreviousFill, "Video anterior", enabled = index > 0) { step(-1) } }
                                 Hinted("Retroceder $jump s  ·  ←") { JumpButton(jump, false) { seekBy(-jump); touched() } }
                                 Hinted("${if (state.playing) "Pausar" else "Reproducir"}  ·  Espacio") { PlayPauseButton(state.playing) { player.toggle(); touched() } }
                                 Hinted("Avanzar $jump s  ·  →") { JumpButton(jump, true) { seekBy(jump); touched() } }
                                 Hinted("Video siguiente  ·  N") { CinemaButton(Symbols.SkipNextFill, "Video siguiente", enabled = index in 0 until videos.lastIndex) { step(1) } }
                             }
-                            Row(Modifier.align(Alignment.CenterEnd)) {
+                            Row(sides.align(if (narrow) Alignment.TopEnd else Alignment.CenterEnd)) {
                                 Hinted("Configuración") { CinemaButton(Symbols.Settings, "Configuración") { tab = if (tab == null) PlayerTab.HOME else null } }
                                 val screen = if (fullscreen) "Salir de pantalla completa" else "Pantalla completa"
                                 Hinted("$screen  ·  F") { CinemaButton(if (fullscreen) Symbols.FullscreenExit else Symbols.Fullscreen, screen) { onFullscreen(!fullscreen) } }
@@ -291,6 +311,8 @@ fun PlayerScreen(app: AppModel, item: MediaEntry, keys: Keys, fullscreen: Boolea
     if (renaming) RenameDialog(item, { renamed = true; renaming = false; app.rename(item, it) }) { renaming = false }
 }
 
+/** Para leer el título sobre un video claro. */
+private val legible = Shadow(Color.Black, blurRadius = 8f)
 private val BAR_WIDTH = 980.dp
 private val BAR_MARGIN = 20.dp
 private val TITLE_HEIGHT = 64.dp
@@ -299,7 +321,7 @@ private val TITLE_HEIGHT = 64.dp
 private fun TitleRow(name: String, place: String?, modifier: Modifier, onBack: () -> Unit) = CompositionLocalProvider(LocalContentColor provides Future.Text) {
     Row(Modifier.fillMaxWidth().background(topShade).then(modifier).height(TITLE_HEIGHT).padding(start = 8.dp, end = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Hinted("Volver  ·  Esc") { CinemaButton(Symbols.ArrowBack, "Volver", onClick = onBack) }
-        Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-        if (place != null) Text(place, color = Future.TextMuted, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+        Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium.copy(shadow = legible))
+        if (place != null) Text(place, maxLines = 1, style = MaterialTheme.typography.bodySmall.copy(shadow = legible))
     }
 }

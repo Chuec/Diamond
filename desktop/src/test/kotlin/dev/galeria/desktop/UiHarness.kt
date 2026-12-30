@@ -2,6 +2,7 @@ package dev.galeria.desktop
 
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +15,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.DpSize
 import dev.galeria.core.model.settings.ThemeMode
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +39,9 @@ abstract class UiHarness {
     /** Lo que la app ha pedido a la ventana, que aquí no existe. */
     protected var fullscreen by mutableStateOf(false)
 
+    /** Tamaño de la ventana, si se quiere una menor. */
+    protected var space by mutableStateOf<DpSize?>(null)
+
     /** Archivos de la prueba. */
     protected open suspend fun samples(pics: File, vids: File) {
         for ((i, c) in listOf("orange", "teal", "purple").withIndex())
@@ -56,7 +61,7 @@ abstract class UiHarness {
                 val model = AppModel(AppFiles(temp.newFolder("datos"), pics, vids), scope)
                 val keys = Keys(); val focus = FocusRequester()
                 setContent {
-                    Box(Modifier.onPreviewKeyEvent(keys::handle).focusRequester(focus).focusable().testTag("ventana")) { App(model, keys, fullscreen) { fullscreen = it } }
+                    Box((space?.let { Modifier.size(it) } ?: Modifier).onPreviewKeyEvent(keys::handle).focusRequester(focus).focusable().testTag("ventana")) { App(model, keys, fullscreen) { fullscreen = it } }
                     LaunchedEffect(Unit) { focus.requestFocus() }
                 }
                 block(model)
