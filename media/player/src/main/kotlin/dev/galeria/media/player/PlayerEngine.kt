@@ -338,7 +338,9 @@ class PlayerEngine(context: Context, private val scope: CoroutineScope) {
     private fun facts(tracks: Tracks): VideoFacts {
         fun format(type: Int) = tracks.groups.filter { it.type == type }.firstNotNullOfOrNull { g -> (0 until g.length).firstOrNull(g::isTrackSelected)?.let(g::getTrackFormat) }
         val video = format(C.TRACK_TYPE_VIDEO); val audio = format(C.TRACK_TYPE_AUDIO)
+        val turned = video != null && video.rotationDegrees % 180 != 0
         return VideoFacts(
+            width = (if (turned) video?.height else video?.width)?.takeIf { it > 0 }, height = (if (turned) video?.width else video?.height)?.takeIf { it > 0 },
             container = video?.containerMimeType ?: audio?.containerMimeType, // tipo MIME: el nombre depende también de la extensión
             videoCodec = codecName(video?.sampleMimeType), audioCodec = codecName(audio?.sampleMimeType),
             fps = video?.frameRate?.takeIf { it > 0 },

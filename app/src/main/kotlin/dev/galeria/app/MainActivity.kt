@@ -177,13 +177,14 @@ class MainActivity : ComponentActivity() {
                 if (secret && !vault.unlocked) { LaunchedEffect(Unit) { nav.popBackStack("vault", inclusive = false) }; return@composable }
                 val player = viewModel(entry) { PlayerViewModel(app, app.media, app.settings, app.resume) }
                 val list = if (secret) vault.items.mapNotNull { it.toEntry() } else gallery.queue
+                val working by files.busy.collectAsState()
                 PlayerScreen(
                     uri, list.filter { it.kind == MediaKind.VIDEO }, player, files::details,
                     actions = if (secret) null else PlayerActions(
                         onShare = { share(listOf(it)) }, onTrim = trim, onTrash = trash, onHide = hide, beforeRename = withAccess,
                         onRename = { item, name, before -> files.rename(item, name) { before(it); renamed(item, it) } },
                     ),
-                    onTakeOut = takeOut,
+                    onTakeOut = takeOut, busy = working != null,
                 ) { nav.popBackStack() }
             }
         }

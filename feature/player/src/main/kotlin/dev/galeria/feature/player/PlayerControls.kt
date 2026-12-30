@@ -1,119 +1,130 @@
 package dev.galeria.feature.player
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.galeria.core.designsystem.CinemaButton
+import dev.galeria.core.designsystem.CinemaPanel
+import dev.galeria.core.designsystem.CinemaSeekBar
+import dev.galeria.core.designsystem.CinemaSlider
+import dev.galeria.core.designsystem.CinemaSurface
 import dev.galeria.core.designsystem.Future
-import dev.galeria.core.designsystem.FutureMenu
-import dev.galeria.core.designsystem.MenuLine
-import dev.galeria.core.designsystem.MenuOption
-import dev.galeria.core.designsystem.MenuTitle
-import dev.galeria.core.designsystem.SubtitleStyleEditor
+import dev.galeria.core.designsystem.JumpButton
+import dev.galeria.core.designsystem.PlayPauseButton
+import dev.galeria.core.designsystem.PlayerTime
+import dev.galeria.core.designsystem.SeekBubble
 import dev.galeria.core.designsystem.Symbols
-import dev.galeria.core.designsystem.accentText
-import dev.galeria.core.designsystem.formatTime
-import dev.galeria.core.model.player.PlaybackSpeed
-import dev.galeria.core.model.player.RepeatMode
-import dev.galeria.core.model.settings.SubtitleStyle
-import dev.galeria.core.model.settings.UiProfile
+import dev.galeria.core.designsystem.percent
+import dev.galeria.core.designsystem.topShade
 import dev.galeria.media.player.PlaybackState
-import dev.galeria.media.player.PlayerEngine
-import dev.galeria.media.player.TrackKind
-import java.util.Locale
 
-/** Opción del menú que actúa sobre el archivo, no sobre la reproducción. */
-internal class FileOption(val icon: ImageVector, val label: String, val danger: Boolean = false, val action: () -> Unit)
+/** Desde este ancho caben el progreso y todos los botones en dos filas; por debajo, en tres. */
+internal val WIDE: Dp = 600.dp
+internal val BAR_WIDTH = 980.dp
+internal val BAR_MARGIN = 12.dp
 
-internal enum class Panel { AUDIO, SUBTITLES, SPEED }
+/** Sin pantalla completa se reserva siempre el sitio de las barras del sistema: si no, los controles saltarían al aparecer ellas. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun playerInsets(fullscreen: Boolean): WindowInsets = if (fullscreen) WindowInsets.displayCutout else WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
 
-private fun formatSpeed(v: Float) = String.format(Locale.ROOT, "%.2fx", v)
+/** Para leer el título sobre un video claro. */
+private val legible = Shadow(Color.Black, blurRadius = 8f)
 
-/** Abajo solo lo imprescindible; el resto de opciones se despliega desde los tres puntos. */
+/** Lo que se pulsa en la barra y en el título. */
+internal class ControlActions(
+    val onBack: () -> Unit, val onPrevious: (() -> Unit)?, val onNext: (() -> Unit)?, val onToggle: () -> Unit, val onJump: (forward: Boolean) -> Unit,
+    /** Con [exact] falso se está arrastrando. */
+    val onSeek: (ms: Long, exact: Boolean) -> Unit,
+    val onVolume: () -> Unit, val onSettings: () -> Unit, val onFullscreen: () -> Unit,
+)
+
+/** Avisa de si hay un dedo o un cursor encima, para no ocultar los controles mientras se usan. */
+internal fun Modifier.watched(onUse: (Boolean) -> Unit) = pointerInput(Unit) {
+    try {
+        awaitPointerEventScope {
+            while (true) {
+                val e = awaitPointerEvent(PointerEventPass.Initial)
+                onUse(e.changes.any { it.pressed } || e.type != PointerEventType.Exit && e.changes.any { it.type == PointerType.Mouse })
+            }
+        }
+    } finally { onUse(false) }
+}
+
 @Composable
 internal fun PlayerControls(
-    title: String, state: PlaybackState, profile: UiProfile, engine: PlayerEngine, fill: Boolean,
-    onBack: () -> Unit, onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, onMenu: (Boolean) -> Unit,
-    onPanel: (Panel) -> Unit, onLock: () -> Unit, onFit: () -> Unit, onRotate: () -> Unit, onTouched: () -> Unit,
-    fileOptions: List<FileOption>, repeat: RepeatMode, onRepeat: () -> Unit,
-) {
-    val shade = Color.Black.copy(alpha = profile.hudOpacity.coerceIn(0f, 1f))
-    CompositionLocalProvider(LocalContentColor provides Color.White) {
-        Box(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(shade, Color.Transparent)))
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(bottom = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Control(Symbols.ArrowBack, "Volver", onClick = onBack)
-                Text(title, Modifier.weight(1f).padding(end = 16.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Column(
-                Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(12.dp).widthIn(max = 760.dp).fillMaxWidth()
-                    .background(Future.Ink.copy(alpha = profile.hudOpacity.coerceIn(0f, 1f)), MaterialTheme.shapes.extraLarge)
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), MaterialTheme.shapes.extraLarge).padding(horizontal = 16.dp, vertical = 6.dp),
-            ) {
-                SeekBar(state, engine, onTouched)
-                Box(Modifier.fillMaxWidth().height(64.dp)) {
-                    // Solo mientras se usa el bucle, para marcar B sin volver a abrir el menú.
-                    if (state.loop.a != null) TextButton({ engine.cycleLoop(); onTouched() }, Modifier.align(Alignment.CenterStart)) {
-                        Text(if (state.loop.isActive) "Quitar A-B" else "Marcar B", color = MaterialTheme.colorScheme.accentText)
+    title: String, place: String?, state: PlaybackState, opacity: Float, jumpSeconds: Int, silent: Boolean, fullscreen: Boolean,
+    actions: ControlActions, onUse: (Boolean) -> Unit, onBarHeight: (Int) -> Unit,
+) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val wide = maxWidth >= WIDE
+    Row(
+        Modifier.fillMaxWidth().background(topShade).watched(onUse).windowInsetsPadding(playerInsets(fullscreen).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .heightIn(min = 64.dp).padding(start = 4.dp, end = 20.dp),
+        Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+    ) {
+        CinemaButton(Symbols.ArrowBack, "Volver", onClick = actions.onBack)
+        Text(title, Modifier.weight(1f), Future.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium.copy(shadow = legible))
+        if (place != null) Text(place, Modifier.padding(start = 8.dp), Future.Text, maxLines = 1, style = MaterialTheme.typography.bodySmall.copy(shadow = legible))
+    }
+    Box(
+        Modifier.align(Alignment.BottomCenter).onSizeChanged { onBarHeight(it.height) }
+            .windowInsetsPadding(playerInsets(fullscreen).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(BAR_MARGIN),
+    ) {
+        CinemaSurface(opacity, Modifier.widthIn(max = BAR_WIDTH).fillMaxWidth().watched(onUse)) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                if (wide) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlayerTime(state.positionMs); Seek(state, actions, Modifier.weight(1f)); PlayerTime(state.durationMs)
                     }
-                    Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                        Skip(Symbols.SkipPreviousFill, "Video anterior", onPrevious)
-                        PlayButton(state) { engine.togglePlay(); onTouched() }
-                        Skip(Symbols.SkipNextFill, "Video siguiente", onNext)
+                    Box(Modifier.fillMaxWidth()) {
+                        VolumeButton(silent, actions.onVolume, Modifier.align(Alignment.CenterStart))
+                        Transport(state, jumpSeconds, actions, Modifier.align(Alignment.Center), Arrangement.spacedBy(12.dp))
+                        Row(Modifier.align(Alignment.CenterEnd)) { ScreenButtons(fullscreen, actions) }
                     }
-                    MoreMenu(state, engine, fill, fileOptions, repeat, onRepeat, onMenu, onPanel, onLock, onFit, onRotate, Modifier.align(Alignment.CenterEnd))
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).padding(start = 8.dp), Arrangement.spacedBy(6.dp)) {
+                            PlayerTime(state.positionMs); Text("/", color = Future.TextMuted, style = MaterialTheme.typography.labelLarge); PlayerTime(state.durationMs, muted = true)
+                        }
+                        VolumeButton(silent, actions.onVolume); ScreenButtons(fullscreen, actions)
+                    }
+                    Seek(state, actions)
+                    Transport(state, jumpSeconds, actions, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 380.dp).fillMaxWidth(), Arrangement.SpaceEvenly)
                 }
             }
         }
@@ -121,138 +132,39 @@ internal fun PlayerControls(
 }
 
 @Composable
-private fun Control(icon: ImageVector, label: String, onClick: () -> Unit) = IconButton(onClick) { Icon(icon, label, tint = Color.White) }
+private fun Seek(state: PlaybackState, actions: ControlActions, modifier: Modifier = Modifier) = CinemaSeekBar(
+    state.positionMs, state.durationMs, state.loop.a, state.loop.b, { actions.onSeek(it, false) }, { actions.onSeek(it, true) }, {}, modifier,
+) { SeekBubble(it) }
 
 @Composable
-private fun Skip(icon: ImageVector, label: String, onClick: (() -> Unit)?) = IconButton(onClick ?: {}, enabled = onClick != null) {
-    Icon(icon, label, Modifier.size(36.dp), Color.White.copy(alpha = if (onClick != null) 1f else 0.35f))
+private fun Transport(state: PlaybackState, jump: Int, actions: ControlActions, modifier: Modifier, spacing: Arrangement.Horizontal) = Row(modifier, spacing, Alignment.CenterVertically) {
+    CinemaButton(Symbols.SkipPreviousFill, "Video anterior", enabled = actions.onPrevious != null) { actions.onPrevious?.invoke() }
+    JumpButton(jump, false) { actions.onJump(false) }
+    PlayPauseButton(state.playing, onClick = actions.onToggle)
+    JumpButton(jump, true) { actions.onJump(true) }
+    CinemaButton(Symbols.SkipNextFill, "Video siguiente", enabled = actions.onNext != null) { actions.onNext?.invoke() }
 }
 
 @Composable
-private fun PlayButton(state: PlaybackState, onClick: () -> Unit) =
-    FilledIconButton(onClick, Modifier.size(56.dp), colors = IconButtonDefaults.filledIconButtonColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)) {
-        if (state.isBuffering) CircularProgressIndicator(Modifier.size(28.dp), LocalContentColor.current, strokeWidth = 3.dp)
-        else Icon(if (state.isPlaying) Symbols.PauseFill else Symbols.PlayArrowFill, if (state.isPlaying) "Pausar" else "Reproducir", Modifier.size(32.dp))
-    }
+private fun VolumeButton(silent: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) =
+    CinemaButton(if (silent) Symbols.VolumeOff else Symbols.VolumeUp, "Volumen", modifier, onClick = onClick)
 
 @Composable
-private fun MoreMenu(
-    state: PlaybackState, engine: PlayerEngine, fill: Boolean, fileOptions: List<FileOption>, repeat: RepeatMode, onRepeat: () -> Unit, onMenu: (Boolean) -> Unit, onPanel: (Panel) -> Unit,
-    onLock: () -> Unit, onFit: () -> Unit, onRotate: () -> Unit, modifier: Modifier,
-) {
-    var open by remember { mutableStateOf(false) }
-    fun show(value: Boolean) { open = value; onMenu(value) }
-    Box(modifier) {
-        Control(Symbols.MoreVert, "Más opciones") { show(true) }
-        FutureMenu(open, { show(false) }) {
-            @Composable fun Option(icon: ImageVector, label: String, value: String? = null, danger: Boolean = false, action: () -> Unit) =
-                MenuOption(icon, label, value, danger) { show(false); action() }
-            MenuTitle("Reproducción")
-            Option(Symbols.Subtitles, "Subtítulos") { onPanel(Panel.SUBTITLES) }
-            Option(Symbols.MusicNote, "Pista de audio") { onPanel(Panel.AUDIO) }
-            Option(Symbols.Speed, "Velocidad", formatSpeed(state.speed)) { onPanel(Panel.SPEED) }
-            val (icon, value) = when (repeat) {
-                RepeatMode.OFF -> Symbols.Repeat to "No"
-                RepeatMode.ONE -> Symbols.RepeatOne to "Este video"
-                RepeatMode.LIST -> Symbols.Repeat to "Toda la lista"
-            }
-            Option(icon, "Repetir", value, action = onRepeat)
-            Option(Symbols.ArrowRange, when { state.loop.isActive -> "Quitar bucle A-B"; state.loop.a != null -> "Marcar final (B)"; else -> "Repetir un tramo: marcar inicio (A)" }, action = engine::cycleLoop)
-            Option(Symbols.AspectRatio, if (fill) "Ajustar a la pantalla" else "Llenar la pantalla", action = onFit)
-            Option(Symbols.ScreenRotationAlt, "Girar pantalla", action = onRotate)
-            Option(Symbols.Lock, "Bloquear pantalla", action = onLock)
-            if (fileOptions.isNotEmpty()) { MenuLine(); MenuTitle("Archivo") }
-            fileOptions.forEach { Option(it.icon, it.label, danger = it.danger, action = it.action) }
-        }
-    }
+private fun ScreenButtons(fullscreen: Boolean, actions: ControlActions) {
+    CinemaButton(Symbols.Settings, "Configuración", onClick = actions.onSettings)
+    CinemaButton(if (fullscreen) Symbols.FullscreenExit else Symbols.Fullscreen, if (fullscreen) "Salir de pantalla completa" else "Pantalla completa", onClick = actions.onFullscreen)
 }
 
+/** El volumen es el multimedia del móvil; el botón solo calla el reproductor. */
 @Composable
-private fun SeekBar(state: PlaybackState, engine: PlayerEngine, onTouched: () -> Unit) {
-    var dragging by remember { mutableStateOf<Float?>(null) }
-    val duration = state.durationMs.coerceAtLeast(1).toFloat()
-    val shown = dragging ?: state.positionMs.toFloat()
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(formatTime(shown.toLong()), style = MaterialTheme.typography.labelMedium)
-        Box(Modifier.weight(1f), Alignment.Center) {
-            Slider(
-                shown.coerceIn(0f, duration),
-                { dragging = it; engine.seekTo(it.toLong(), exact = false); onTouched() },
-                valueRange = 0f..duration, enabled = state.durationMs > 0,
-                colors = SliderDefaults.colors(inactiveTrackColor = Color.White.copy(alpha = 0.25f)),
-                onValueChangeFinished = { dragging?.let { engine.seekTo(it.toLong()) }; dragging = null },
-            )
-            val mark = MaterialTheme.colorScheme.accentText
-            Canvas(Modifier.fillMaxWidth().height(24.dp)) {
-                for (ms in listOfNotNull(state.loop.a, state.loop.b)) {
-                    val x = ms / duration * size.width
-                    drawLine(mark, Offset(x, 0f), Offset(x, size.height), 3.dp.toPx())
-                }
-            }
-        }
-        Text(formatTime(state.durationMs), style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-@Composable
-internal fun SidePanel(
-    panel: Panel, state: PlaybackState, engine: PlayerEngine, subtitleStyle: SubtitleStyle,
-    onSubtitleStyle: (SubtitleStyle) -> Unit, onAddSubtitle: () -> Unit, onDismiss: () -> Unit,
-) {
-    Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = onDismiss)) {
-        Surface(
-            Modifier.align(Alignment.CenterEnd).fillMaxHeight().widthIn(max = 340.dp).fillMaxWidth(0.85f)
-                .clickable(interactionSource = null, indication = null) {},
-            color = MaterialTheme.colorScheme.surfaceContainer,
-        ) {
-            Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
-                when (panel) {
-                    Panel.AUDIO -> {
-                        Text("Pista de audio", style = MaterialTheme.typography.titleMedium)
-                        val tracks = state.tracks.filter { it.kind == TrackKind.AUDIO }
-                        if (tracks.isEmpty()) Text("Este video no tiene audio compatible")
-                        tracks.forEach { t -> Choice(t.label, t.selected) { engine.select(t) } }
-                    }
-                    Panel.SUBTITLES -> {
-                        val tracks = state.tracks.filter { it.kind == TrackKind.SUBTITLE }
-                        Text("Subtítulos", style = MaterialTheme.typography.titleMedium)
-                        Choice("Desactivados", tracks.none { it.selected }) { engine.disableSubtitles() }
-                        tracks.forEach { t -> Choice(t.label, t.selected) { engine.select(t) } }
-                        OutlinedButton(onAddSubtitle) { Text("Abrir archivo (.srt, .ass, .vtt)") }
-                        Text("Sincronización: ${"%+d".format(Locale.ROOT, state.subtitleDelayMs)} ms", style = MaterialTheme.typography.titleSmall)
-                        Text("Positivo retrasa los subtítulos; negativo los adelanta.", style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            for (step in listOf(-500L, -50L, 50L, 500L)) TextButton({ engine.setSubtitleDelay(state.subtitleDelayMs + step) }, Modifier.weight(1f)) {
-                                Text("%+d".format(Locale.ROOT, step), maxLines = 1, softWrap = false)
-                            }
-                        }
-                        TextButton({ engine.setSubtitleDelay(0) }) { Text("Restablecer") }
-                        Text("Aspecto", style = MaterialTheme.typography.titleSmall)
-                        SubtitleStyleEditor(subtitleStyle, onSubtitleStyle)
-                    }
-                    Panel.SPEED -> {
-                        Text("Velocidad: ${formatSpeed(state.speed)}", style = MaterialTheme.typography.titleMedium)
-                        Slider(state.speed, engine::setSpeed, valueRange = PlaybackSpeed.MIN..PlaybackSpeed.MAX)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton({ engine.setSpeed(state.speed - 0.05f) }) { Text("−0.05") }
-                            OutlinedButton({ engine.setSpeed(state.speed + 0.05f) }) { Text("+0.05") }
-                        }
-                        PlaybackSpeed.shortcuts.chunked(3).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { v -> FilterChip(state.speed == v, { engine.setSpeed(v) }, { Text(formatSpeed(v)) }) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected, onClick)
-        Text(label)
+internal fun VolumePanel(volume: VolumeControl, modifier: Modifier = Modifier, onTouched: () -> Unit) = CinemaPanel(modifier.widthIn(max = 400.dp).fillMaxWidth()) {
+    // El sistema solo tiene unos pocos pasos: mientras se arrastra, el control sigue al dedo.
+    var finger by remember { mutableStateOf<Float?>(null) }
+    val shown = finger ?: volume.now.shown
+    Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val silent = volume.now.isSilent
+        CinemaButton(if (silent) Symbols.VolumeOff else Symbols.VolumeUp, if (silent) "Activar sonido" else "Silenciar") { volume.toggle(); onTouched() }
+        CinemaSlider(shown, "Nivel de volumen", { finger = it; volume.drag(it); onTouched() }, { finger = null; volume.settle(); onTouched() }, Modifier.weight(1f))
+        Text(percent(shown), Modifier.padding(start = 8.dp).widthIn(min = 44.dp), maxLines = 1, style = MaterialTheme.typography.labelLarge)
     }
 }
