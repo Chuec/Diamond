@@ -2,6 +2,8 @@ package dev.galeria.desktop
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -13,7 +15,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 /** El reproductor dentro de la app, con dos videos largos y uno dañado. */
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, androidx.compose.ui.InternalComposeUiApi::class)
 class PlayerUiTest : UiHarness() {
     override suspend fun samples(pics: File, vids: File) {
         Ffmpeg.run(listOf("-f", "lavfi", "-i", "testsrc=size=640x360:rate=30:duration=90", "-f", "lavfi", "-i", "sine=440:duration=90", "-g", "30", "-preset", "ultrafast", "-pix_fmt", "yuv420p", File(vids, "a.mp4").path))
@@ -151,6 +153,26 @@ class PlayerUiTest : UiHarness() {
         keys { pressKey(Key.N) }; wait("siguiente") { text("b.mp4") }; keys { pressKey(Key.P) }; wait("anterior") { text("a.mp4") }
         keys { pressKey(Key.Escape) }; wait("sale") { m.screen == Screen.Gallery }
         assertEquals(90, m.config.volume); assertEquals(90, m.config.lastVolume)
+    }
+
+    @Test fun `Esc cierra solo el menu del clic derecho`() = app { m ->
+        val item = playing(m)
+        fun menu() = text("Copiar para compartir")
+        fun open() { onNodeWithTag("ventana").performMouseInput { moveTo(Offset(300f, 150f)); rightClick() }; wait("menú") { menu() } }
+        fun esc() { runOnIdle { assertTrue(windowKeys.handle(KeyEvent(Key.Escape, KeyEventType.KeyDown))) }; waitForIdle() }
+        fun inPlayer() = assertEquals(item.uri, (m.screen as? Screen.Viewing)?.uri)
+        // Con el menú abierto: se cierra el menú y nada más.
+        open(); esc(); inPlayer(); assertFalse("reproduciendo", menu()); assertTrue("sigue reproduciendo", has("Pausar"))
+        icon("Pausar"); wait("en pausa") { has("Reproducir") }; seek(30f / 90); wait("30 s") { seconds() == 30 }
+        keys { pressKey(Key.F) }; assertTrue(fullscreen)
+        open(); esc(); assertFalse("en pausa", menu()); inPlayer()
+        assertTrue("sigue en pantalla completa", fullscreen); assertTrue("sigue en pausa", has("Reproducir")); assertEquals("mismo punto", 30, seconds())
+        open(); runOnIdle { windowKeys.handle(KeyEvent(Key.I, KeyEventType.KeyDown)) }; wait("panel") { text("H.264") }
+        esc(); assertFalse("con el panel", menu()); assertTrue("el panel sigue", text("H.264"))
+        // Con el menú cerrado, lo de siempre: panel, pantalla completa y galería, en ese orden.
+        esc(); assertFalse("cierra el panel", text("H.264")); assertTrue(fullscreen); inPlayer()
+        esc(); assertFalse("sale de pantalla completa", fullscreen); inPlayer()
+        esc(); wait("sale") { m.screen == Screen.Gallery }
     }
 
     @Test fun `un archivo danado se explica y tiene salida`() = app { m ->

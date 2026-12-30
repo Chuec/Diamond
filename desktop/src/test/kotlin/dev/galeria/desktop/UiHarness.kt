@@ -42,6 +42,9 @@ abstract class UiHarness {
     /** Tamaño de la ventana, si se quiere una menor. */
     protected var space by mutableStateOf<DpSize?>(null)
 
+    /** Las teclas de la ventana, que en la app las recibe antes que cualquier menú abierto. */
+    protected val windowKeys = Keys()
+
     /** Archivos de la prueba. */
     protected open suspend fun samples(pics: File, vids: File) {
         for ((i, c) in listOf("orange", "teal", "purple").withIndex())
@@ -59,7 +62,7 @@ abstract class UiHarness {
         try {
             runSkikoComposeUiTest(androidx.compose.ui.geometry.Size(1200f, 800f)) {
                 val model = AppModel(AppFiles(temp.newFolder("datos"), pics, vids), scope)
-                val keys = Keys(); val focus = FocusRequester()
+                val keys = windowKeys; val focus = FocusRequester()
                 setContent {
                     Box((space?.let { Modifier.size(it) } ?: Modifier).onPreviewKeyEvent(keys::handle).focusRequester(focus).focusable().testTag("ventana")) { App(model, keys, fullscreen) { fullscreen = it } }
                     LaunchedEffect(Unit) { focus.requestFocus() }

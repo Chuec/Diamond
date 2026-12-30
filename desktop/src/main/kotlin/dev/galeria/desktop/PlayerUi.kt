@@ -196,7 +196,7 @@ fun PlayerScreen(app: AppModel, item: MediaEntry, keys: Keys, fullscreen: Boolea
             Key.C -> if (e.isCtrlPressed) app.copy(item) else return@OnKeys false
             Key.F, Key.F11 -> onFullscreen(!fullscreen)
             Key.Delete -> app.moveToTrash(item)
-            Key.Escape -> if (tab != null) tab = null else if (fullscreen) onFullscreen(false) else app.back()
+            Key.Escape -> if (menuAt != null) menuAt = null else if (tab != null) tab = null else if (fullscreen) onFullscreen(false) else app.back()
             else -> return@OnKeys false
         }
         touched()
