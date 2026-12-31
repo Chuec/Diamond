@@ -2,7 +2,7 @@
 
 **Fecha:** 30 de diciembre de 2026
 **Rama:** `reproductor-cinematografico`, solo local. No se ha subido ni publicado nada.
-**Resultado:** terminado en Windows y Android, con 171 pruebas de 171 superadas. Falta la validación física: sonido real y un teléfono.
+**Resultado:** terminado en Windows y Android, con 175 pruebas de 175 superadas. Falta la validación física: sonido real y un teléfono.
 
 ## 1. Objetivo
 
@@ -56,13 +56,13 @@ Se conservan las funciones que ya existían: subtítulos con estilo y sincroniza
 
 | Error | Dónde | Solución | Commit |
 |---|---|---|---|
-| Cierres inesperados del proceso de pruebas: un fotograma se liberaba mientras se dibujaba | Windows | Los fotogramas se cambian siempre en el hilo de la interfaz | `82f7035` |
-| Consultas a libmpv después de cerrarlo (1 de cada 35 cierres) | Windows | Un cerrojo espera a las consultas en curso y anula las siguientes | `82f7035` |
-| Marcar un tramo en pausa pasaba al siguiente video | Windows | El final del tramo se distingue del final del video | `7484a59` |
-| `Esc` cerraba más que el menú del clic derecho | Windows | Se cierra primero el menú | `fdb5387` |
-| El subtítulo quedaba tapado por el volumen y el aviso de retomar | Android | El subtítulo sube por encima | `153902b` |
-| «Reintentar» empezaba de cero y se perdía la posición | Windows | Recuerda la última posición real, o la pedida al abrir | `4e51493` |
-| El siguiente video podía abrirse en pausa | Windows | La pausa se quita también después de cargar | `dc93249` |
+| Cierres inesperados del proceso de pruebas: un fotograma se liberaba mientras se dibujaba | Windows | Los fotogramas se cambian siempre en el hilo de la interfaz | `2fd9b32` |
+| Consultas a libmpv después de cerrarlo (1 de cada 35 cierres) | Windows | Un cerrojo espera a las consultas en curso y anula las siguientes | `2fd9b32` |
+| Marcar un tramo en pausa pasaba al siguiente video | Windows | El final del tramo se distingue del final del video | `a0866f1` |
+| `Esc` cerraba más que el menú del clic derecho | Windows | Se cierra primero el menú | `fb4f2e1` |
+| El subtítulo quedaba tapado por el volumen y el aviso de retomar | Android | El subtítulo sube por encima | `bce8594` |
+| «Reintentar» empezaba de cero y se perdía la posición | Windows | Recuerda la última posición real, o la pedida al abrir | `0798424` |
+| El siguiente video podía abrirse en pausa | Windows | La pausa se quita también después de cargar | `6f397f6` |
 
 Los dos primeros ya existían antes del rediseño; en la app instalada no se llegó a observar ningún cierre por ellos. El análisis está en la [investigación](../superpowers/specs/2026-12-29-cierre-skiko-investigacion.md).
 
@@ -70,13 +70,13 @@ El último es una carrera con el motor. Al forzar el momento crítico ocurría 4
 
 ## 6. Resultados
 
-Ejecución final del 30 de diciembre de 2026, sobre el código de `dc93249`. Después solo ha cambiado la documentación.
+Ejecución final del 30 de diciembre de 2026, sobre el código de `6f397f6`. Después solo ha cambiado la documentación.
 
 | Comprobación | Resultado |
 |---|---|
 | Pruebas comunes (`:core:model:test`) | 103 de 103 |
-| Pruebas de Windows (`:desktop:test`) | 68 de 68 |
-| Total | **171 superadas, 0 fallos, 0 omitidas** |
+| Pruebas de Windows (`:desktop:test`) | 72 de 72 |
+| Total | **175 superadas, 0 fallos, 0 omitidas** |
 | Android `assembleDebug` | Correcto; 3 APK |
 | Android `assembleRelease` | Correcto; 3 APK sin firmar |
 | Android `lintDebug` | 0 errores y 13 avisos, ninguno en el reproductor |
@@ -202,27 +202,27 @@ Todo ello queda fuera de Git, y `gradlew clean` lo borra. No se han cambiado los
 
 Los 22 anteriores a esta fase, el del README y el de este informe, que no puede incluir su propio identificador.
 
-1. `1eb7439` Diseño y plan del reproductor cinematográfico
-2. `0022c95` Reproductor: saltos de 5 s, siguiente video y silencio que recuerda el volumen
-3. `67b1ffd` Reproductor: guardar posiciones y detectar archivos reemplazados
-4. `7f0209f` Reproductor: aspecto, códecs, formato y fotogramas por segundo
-5. `ff9e893` Reproductor: piezas visuales comunes
-6. `09f8035` Reproductor: investigación del cierre de Skiko
-7. `82f7035` Reproductor: proteger la vida de los fotogramas y de libmpv
-8. `faf1c96` Reproductor: causa real del fallo intermitente de la prueba de video
-9. `e3539c0` Pruebas: comprobar que el reproductor se abre antes de verificar la reproducción
-10. `b671278` Reproductor de Windows: motor con carga, datos técnicos, errores, volumen y aspecto
-11. `8cf0d71` Reproductor de Windows: pantalla cinematográfica, panel, reanudar y errores
-12. `8b7861a` Reproductor de Windows: miniatura al buscar y barra para ventanas estrechas
-13. `7484a59` Reproductor de Windows: marcar un tramo en pausa no salta de video ni cambia el recortador
-14. `fdb5387` Reproductor de Windows: Esc cierra primero el menú del clic derecho
-15. `2e3b19d` Reproductor de Android: reglas de posición y de volumen multimedia
-16. `9a00d8d` Reproductor de Android: motor con carga, datos, motivos de error, silencio y posición guardada
-17. `c846eb6` Reproductor de Android: pantalla cinematográfica, panel de configuración y volumen
-18. `153902b` Reproductor de Android: el subtítulo sube por encima del volumen y del aviso de retomar
-19. `eb34418` Plan del reproductor: fase 4 (Android) terminada
-20. `0ee3c08` Plan del reproductor: lo que falta por comprobar en Android
-21. `4e51493` Reproductor de Windows: «Reintentar» sigue donde iba el video
-22. `dc93249` Reproductor de Windows: el siguiente video ya no puede abrirse en pausa
-23. `f8d50cb` README: reproductor, requisitos, versiones, limitaciones y pendientes
+1. `8048cf6` Diseño y plan del reproductor cinematográfico
+2. `e172d02` Reproductor: saltos de 5 s, siguiente video y silencio que recuerda el volumen
+3. `0307618` Reproductor: guardar posiciones y detectar archivos reemplazados
+4. `7e9df3f` Reproductor: aspecto, códecs, formato y fotogramas por segundo
+5. `6039033` Reproductor: piezas visuales comunes
+6. `ded6dda` Reproductor: investigación del cierre de Skiko
+7. `2fd9b32` Reproductor: proteger la vida de los fotogramas y de libmpv
+8. `3e1219a` Reproductor: causa real del fallo intermitente de la prueba de video
+9. `abfa50f` Pruebas: comprobar que el reproductor se abre antes de verificar la reproducción
+10. `24bbe6d` Reproductor de Windows: motor con carga, datos técnicos, errores, volumen y aspecto
+11. `b1a5c70` Reproductor de Windows: pantalla cinematográfica, panel, reanudar y errores
+12. `d651b41` Reproductor de Windows: miniatura al buscar y barra para ventanas estrechas
+13. `a0866f1` Reproductor de Windows: marcar un tramo en pausa no salta de video ni cambia el recortador
+14. `fb4f2e1` Reproductor de Windows: Esc cierra primero el menú del clic derecho
+15. `99cc8f1` Reproductor de Android: reglas de posición y de volumen multimedia
+16. `a38e592` Reproductor de Android: motor con carga, datos, motivos de error, silencio y posición guardada
+17. `d2e9237` Reproductor de Android: pantalla cinematográfica, panel de configuración y volumen
+18. `bce8594` Reproductor de Android: el subtítulo sube por encima del volumen y del aviso de retomar
+19. `d327cf5` Plan del reproductor: fase 4 (Android) terminada
+20. `9190b8b` Plan del reproductor: lo que falta por comprobar en Android
+21. `0798424` Reproductor de Windows: «Reintentar» sigue donde iba el video
+22. `6f397f6` Reproductor de Windows: el siguiente video ya no puede abrirse en pausa
+23. `f9ae441` README: reproductor, requisitos, versiones, limitaciones y pendientes
 24. Este informe

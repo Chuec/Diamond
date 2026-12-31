@@ -173,7 +173,7 @@ Los APK `debug` sí se instalan, pero van firmados con la clave de pruebas de ca
 
 ```
 gradlew :core:model:test   lógica común (103 pruebas)
-gradlew :desktop:test      motor de video e interfaz de Windows (68; requiere los dos archivos anteriores)
+gradlew :desktop:test      motor de video e interfaz de Windows (72; requiere los dos archivos anteriores)
 gradlew :app:lintDebug     revisión de Android
 ```
 
