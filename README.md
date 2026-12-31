@@ -193,7 +193,6 @@ La variable de entorno `GALERIA_HOME` hace que la app de Windows use solo esa ca
 
 **Windows**
 - El video se dibuja con el procesador, con un máximo de 2560 px de ancho. La fluidez en 4K a 60 fps depende del equipo.
-- Al salir de pantalla completa, la ventana queda flotante aunque antes estuviera maximizada.
 
 ### Pendiente de comprobar
 

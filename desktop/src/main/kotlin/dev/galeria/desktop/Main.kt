@@ -30,6 +30,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import dev.galeria.core.designsystem.*
 import java.awt.Dimension
+import java.awt.GraphicsEnvironment
 import java.awt.datatransfer.DataFlavor
 import java.awt.event.WindowEvent
 import java.awt.event.WindowFocusListener
@@ -39,12 +40,15 @@ import kotlinx.coroutines.delay
 fun main(args: Array<String>) = application {
     val scope = rememberCoroutineScope()
     val app = remember { AppModel(AppFiles.default(), scope).also { m -> args.firstOrNull()?.let(m::openFile) } }
-    val window = rememberWindowState(position = WindowPosition(Alignment.Center), size = DpSize(1280.dp, 820.dp))
+    val screen = remember { GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }
+    val window = rememberWindowState(WindowPlacement.Maximized, position = WindowPosition(Alignment.Center), size = floatingSize(DpSize(screen.width.dp, screen.height.dp)))
+    val frame = remember(window) { WindowFrame(window) }
     val keys = remember { Keys() }
     val icon = rememberAppIcon()
     Window(::exitApplication, window, title = "Diamond", icon = icon, onPreviewKeyEvent = { keys.handle(it) }) {
         DisposableEffect(Unit) {
             this@Window.window.minimumSize = Dimension(640, 480)
+            frame.window = this@Window.window
             // Al volver a la ventana se buscan cambios hechos desde otros programas.
             val listener = object : WindowFocusListener {
                 override fun windowGainedFocus(e: WindowEvent) = app.rescan()
@@ -53,7 +57,8 @@ fun main(args: Array<String>) = application {
             this@Window.window.addWindowFocusListener(listener)
             onDispose { this@Window.window.removeWindowFocusListener(listener) }
         }
-        App(app, keys, window.placement == WindowPlacement.Fullscreen) { window.placement = if (it) WindowPlacement.Fullscreen else WindowPlacement.Floating }
+        LaunchedEffect(window.placement) { frame.restoreNormal() }
+        App(app, keys, frame.fullscreen, frame::fullscreen)
     }
 }
 

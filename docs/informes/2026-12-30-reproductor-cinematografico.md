@@ -98,7 +98,7 @@ Estas pruebas se hicieron antes de las dos últimas correcciones, que no tocan A
 - **Las dos:** los fotogramas por segundo pueden faltar en algunos archivos. No se detecta un reemplazo con la misma ruta, tamaño y fecha.
 - **Android:** no reproduce WMV ni muestra miniatura al buscar. El volumen va por los pasos del sistema. Con el volumen del móvil al máximo y el reproductor silenciado, la tecla de subir no quita el silencio.
 - **Android, caso muy raro visto solo al leer el código:** si el sistema recrea la pantalla justo mientras se esconde un video desde la galería, su posición podría quedar guardada. No se ha reproducido.
-- **Windows:** dibuja con el procesador, con un máximo de 2560 px de ancho; el 4K a 60 fps depende del equipo. Al salir de pantalla completa la ventana queda flotante, algo anterior al rediseño y fuera de alcance.
+- **Windows:** dibuja con el procesador, con un máximo de 2560 px de ancho; el 4K a 60 fps depende del equipo.
 - **Mantenimiento:** la lista de opciones del panel está definida por separado en cada app, unas 15 líneas parecidas.
 - **Pruebas:** las pantallas de Android no tienen pruebas automáticas.
 
